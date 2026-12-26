@@ -36,7 +36,7 @@ If the blocks are not visible in the creative inventory, an operator can obtain 
 /give @s mtr4_atc:transponder
 ```
 
-All configuration commands require permission level 2 (operator). Coordinates are block coordinates.
+Block placement is performed in-world. Route and marker configuration is handled through the operator GUI; server-side changes require operator permission.
 
 ## 4. Place section markers and transponders
 
