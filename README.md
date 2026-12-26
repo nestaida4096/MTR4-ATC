@@ -185,7 +185,7 @@ Implemented on `main`:
 - Ground-owned block-section state model and synchronized reservation/release primitive.
 - Ground-side wayside signal output model; the output is opaque and is not interpreted by common code.
 - Fabric transponder block and persistent block entity storing transponder ID and integer payload.
-- Operator-only `/mtr4atc signal <x> <y> <z> <integer>` command to configure the block payload.
+- GUI-first operator configuration with server-generated marker and route IDs; manual route/marker configuration commands are not registered.
 - Initial unit tests for reservations, occupancy, out-of-service handling and opaque integer output.
 - GitHub Actions workflow for shared tests and Fabric build.
 
