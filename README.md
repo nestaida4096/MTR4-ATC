@@ -6,7 +6,7 @@ A server-authoritative ATC / transponder addon for the Minecraft Transit Railway
 
 - The only development branch is main.
 - Do not create feature branches.
-- Target MTR source: https://github.com/nestaida4096/Minecraft-Transit-Railway-4, currently MTR 4.0.5 / Minecraft 1.20.4.
+- Validation baseline: MTR 4.0.5 Fabric / Minecraft 1.20.1. Other loaders and Minecraft/MTR versions remain in the multi-loader/multi-version compatibility plan.
 - The addon is developed separately and must not require users to modify the MTR jar.
 
 ## Goal
@@ -97,7 +97,7 @@ The resource pack remains responsible for declaring the vehicle ID. The server o
 
 ## Phase 0 source investigation (2026-12-26)
 
-The MTR fork's Gradle metadata identifies MTR 4.0.5 / Minecraft 1.20.4 and depends on Transport Simulation Core 0.0.1. The source-level inspection of TSC establishes a promising integration path:
+The previously inspected fork source metadata identifies MTR 4.0.5 / Minecraft 1.20.4 and TSC 0.0.1. The selected validation target is now the separately published MTR 4.0.5 Fabric build for Minecraft 1.20.1; compatibility with its embedded TSC must be checked independently. The source-level inspection of TSC establishes a promising integration path:
 
 - TSC owns one Simulator per dimension and advances it on its own simulation thread when threaded simulation is enabled.
 - Simulator inherits the public sidings collection from Data.
@@ -115,7 +115,7 @@ MTR4's TSC Vehicle represents a complete running consist, while its immutableVeh
 
 ## Development status
 
-The repository was empty at initialization. This README records the initial architecture and the research gates; implementation should begin only after Phase 0 confirms the correct server-side integration point.
+Initial implementation has started. The current prototype contains a shared Java domain module for integer signals and ground-owned block-section/interlocking state, plus a Fabric 1.20.1 adapter registering a persistent transponder block and an operator command to configure its integer payload. MTR vehicle detection, signal dispatch and server scripting remain subsequent integration milestones.
 
 ## Confirmed system boundary and compatibility strategy
 
@@ -127,7 +127,7 @@ This project is to be built as a multi-loader and multi-version codebase, not as
 - Put Minecraft block registration, block entities, networking, lifecycle hooks and MTR/TSC adapters behind loader/version-specific modules.
 - Maintain an explicit compatibility matrix. Each target combination must compile and pass its adapter/integration tests against the matching MTR4 API; do not assume that a source-compatible MTR release guarantees binary compatibility.
 - Use version-specific source sets or adapter modules where APIs differ. Avoid scattering Minecraft/MTR version checks through common ATC logic.
-- The currently inspected MTR 4.0.5 / Minecraft 1.20.4 / TSC 0.0.1 combination is the first reference target, not the permanent limit of the project.
+- The selected validation baseline is MTR 4.0.5 Fabric / Minecraft 1.20.1. The earlier 1.20.4 source inspection is reference material only; TSC signatures and dependency versions must be revalidated against the 1.20.1 artifact. This baseline is not the permanent compatibility limit.
 
 ### Ground-side ATC is authoritative and complete
 
