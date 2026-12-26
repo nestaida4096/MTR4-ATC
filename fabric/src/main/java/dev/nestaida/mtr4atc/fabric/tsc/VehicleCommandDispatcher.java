@@ -27,7 +27,13 @@ public final class VehicleCommandDispatcher {
                 current.lastSeenNanos = System.nanoTime();
                 return current;
             }
-            return new Target(vehicle, simulator, System.nanoTime());
+            String leadingVehicleId = null;
+            var cars = vehicle.vehicleExtraData.immutableVehicleCars;
+            if (!cars.isEmpty()) {
+                int leadingIndex = vehicle.getReversed() ? cars.size() - 1 : 0;
+                leadingVehicleId = cars.get(leadingIndex).getVehicleId();
+            }
+            return new Target(vehicle, simulator, leadingVehicleId, System.nanoTime());
         });
     }
 
@@ -51,7 +57,11 @@ public final class VehicleCommandDispatcher {
         target.simulator.run(() -> {
             if (TARGETS.get(key) != target || !target.vehicle.isValid()) return;
             if (target.vehicle.getId() != consistId || !target.simulator.dimension.equals(dimension)) return;
-            MAILBOX.publish(dimension, consistId, sequence, value);
+            if (MAILBOX.publish(dimension, consistId, sequence, value)
+                    && target.leadingVehicleId != null
+                    && VehicleScriptRuntime.execute(target.vehicle, target.leadingVehicleId, value)) {
+                MAILBOX.consume(dimension, consistId);
+            }
         });
         return true;
     }
@@ -82,11 +92,13 @@ public final class VehicleCommandDispatcher {
     private static final class Target {
         private final Vehicle vehicle;
         private final Simulator simulator;
+        private final String leadingVehicleId;
         private volatile long lastSeenNanos;
 
-        private Target(Vehicle vehicle, Simulator simulator, long lastSeenNanos) {
+        private Target(Vehicle vehicle, Simulator simulator, String leadingVehicleId, long lastSeenNanos) {
             this.vehicle = vehicle;
             this.simulator = simulator;
+            this.leadingVehicleId = leadingVehicleId;
             this.lastSeenNanos = lastSeenNanos;
         }
     }

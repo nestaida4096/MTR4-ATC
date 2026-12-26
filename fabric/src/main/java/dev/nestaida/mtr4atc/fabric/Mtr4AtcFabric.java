@@ -21,6 +21,14 @@ public final class Mtr4AtcFabric implements ModInitializer {
     public static final String MOD_ID = "mtr4_atc";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
+    public static final Block TRACK_SECTION = Registry.register(
+            Registries.BLOCK, id("track_section"), new TrackSectionBlock(AbstractBlock.Settings.create().strength(2.0f).requiresTool())
+    );
+    public static final Item TRACK_SECTION_ITEM = Registry.register(Registries.ITEM, id("track_section"), new BlockItem(TRACK_SECTION, new Item.Settings()));
+    public static final BlockEntityType<TrackSectionBlockEntity> TRACK_SECTION_ENTITY = Registry.register(
+            Registries.BLOCK_ENTITY_TYPE, id("track_section"), BlockEntityType.Builder.create(TrackSectionBlockEntity::new, TRACK_SECTION).build(null)
+    );
+
     public static final Block TRANSPONDER = Registry.register(
             Registries.BLOCK, id("transponder"),
             new TransponderBlock(AbstractBlock.Settings.create().strength(2.0f).requiresTool())
@@ -40,9 +48,12 @@ public final class Mtr4AtcFabric implements ModInitializer {
                 TransponderCommands.register(dispatcher));
         ServerChunkEvents.CHUNK_LOAD.register(TransponderRegistry::onChunkLoad);
         ServerChunkEvents.CHUNK_UNLOAD.register(TransponderRegistry::onChunkUnload);
+        ServerChunkEvents.CHUNK_LOAD.register(TrackSectionRegistry::onChunkLoad);
+        ServerChunkEvents.CHUNK_UNLOAD.register(TrackSectionRegistry::onChunkUnload);
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> VehicleScriptRuntime.load());
         ServerTickEvents.END_SERVER_TICK.register(server -> VehicleSnapshotBridge.drainOnServerThread());
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> VehicleSnapshotBridge.clear());
-        LOGGER.info("MTR4-ATC initialized: server-authoritative transponder registry enabled");
+        LOGGER.info("MTR4-ATC initialized: server-authoritative transponder and section registries enabled");
     }
 
     public static Identifier id(String path) { return new Identifier(MOD_ID, path); }
