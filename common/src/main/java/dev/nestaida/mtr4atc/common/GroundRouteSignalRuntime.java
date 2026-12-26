@@ -14,6 +14,7 @@ public final class GroundRouteSignalRuntime {
   Plan plan=new Plan(transponderId,route,protectedSection,nextSection,new GroundSignalController(interlocking,outputs));byTransponder.put(transponderId,plan);byRoute.put(route.id(),plan);
  }
  public synchronized boolean isConfigured(String routeId){return byRoute.containsKey(routeId);}
+ public synchronized boolean isTransponderConfigured(String transponderId){return byTransponder.containsKey(transponderId);}
  public synchronized boolean isActive(String routeId){return interlocking.isRouteActive(routeId);}
  public synchronized void unregister(String routeId){Plan p=byRoute.get(routeId);if(p==null)return;interlocking.unregisterRoute(routeId);byRoute.remove(routeId);byTransponder.remove(p.transponderId);enteredRoutes.values().forEach(ids->ids.remove(routeId));enteredRoutes.values().removeIf(Set::isEmpty);}
  /** Null means no configured route; callers may then use the transponder's fixed fallback value. */
