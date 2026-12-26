@@ -15,9 +15,9 @@ import java.util.concurrent.atomic.AtomicLong;
  * block-state, chunk lookup, or chunk-loading API is used here.
  */
 public final class TscRailGraphBridge {
-    private static final int MAX_RAILS = 250_000;
-    private static final int MAX_GEOMETRY_SAMPLES = 256;
-    private static final long REFRESH_NANOS = 1_000_000_000L;
+    private static final int MAX_RAILS = 100_000;
+    private static final int MAX_GEOMETRY_SAMPLES = 64;
+    private static final long REFRESH_NANOS = 3_000_000_000L;
     private static final Map<String, Published> PUBLISHED = new ConcurrentHashMap<>();
     private static final Map<String, AtomicLong> REVISIONS = new ConcurrentHashMap<>();
 
@@ -59,7 +59,7 @@ public final class TscRailGraphBridge {
     private static List<Vec3> sampleGeometry(Rail rail, RailNodeId[] endpoints) {
         double length = rail.railMath.getLength();
         if (!Double.isFinite(length) || length <= 0) throw new IllegalArgumentException("Invalid TSC rail length");
-        int count = Math.max(2, Math.min(MAX_GEOMETRY_SAMPLES, (int) Math.ceil(length / 1.5) + 1));
+        int count = Math.max(2, Math.min(MAX_GEOMETRY_SAMPLES, (int) Math.ceil(length / 2.5) + 1));
         List<Vec3> samples = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             double distance = length * i / (count - 1);
