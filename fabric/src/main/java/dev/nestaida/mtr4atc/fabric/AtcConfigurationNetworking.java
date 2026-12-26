@@ -296,18 +296,20 @@ public final class AtcConfigurationNetworking {
 
     private static void configureFromConfig(ServerPlayerEntity player, RouteConfigStore.RouteConfig config) throws IOException {
         String dimension = player.getServerWorld().getRegistryKey().getValue().toString();
-        TransponderVolume transponder = TransponderRegistry.volumes(dimension).stream()
-                .filter(value -> value.transponderId().equals(config.transponderId)).findFirst()
-                .orElseThrow(() -> new IOException("The route transponder is not currently loaded."));
-        BlockPos transponderPos = new BlockPos((int) transponder.minX(), (int) transponder.minY(), (int) transponder.minZ());
-        loadedTransponder(player, transponderPos);
-        List<SectionVolume> loaded = TrackSectionRegistry.volumes(dimension);
-        Map<String, SectionVolume> byId = new java.util.HashMap<>();
-        for (SectionVolume section : loaded) byId.putIfAbsent(section.sectionId().value(), section);
-        for (String id : config.sections) if (!byId.containsKey(id))
-            throw new IOException("Load all section markers for this route before enabling it.");
-        if (!byId.containsKey(config.protectedSection) || config.nextSection != null && !byId.containsKey(config.nextSection))
-            throw new IOException("Load the protected and look-ahead section markers before enabling this route.");
+        boolean physicalTransponder = TransponderRegistry.volumes(dimension).stream()
+                .anyMatch(value -> value.transponderId().equals(config.transponderId));
+        boolean virtualTransponder = dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime
+                .virtualTransponderPositions(dimension).containsKey(config.transponderId);
+        if (!physicalTransponder && !virtualTransponder)
+            throw new IOException("The route transponder is not currently available.");
+        java.util.Set<String> availableIds = new java.util.HashSet<>();
+        TrackSectionRegistry.volumes(dimension).forEach(section -> availableIds.add(section.sectionId().value()));
+        availableIds.addAll(dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.availableSectionIds(dimension));
+        if (!availableIds.containsAll(config.sections))
+            throw new IOException("Load or restore every graph section and marker used by this route before enabling it.");
+        if (!availableIds.contains(config.protectedSection)
+                || config.nextSection != null && !availableIds.contains(config.nextSection))
+            throw new IOException("The protected and look-ahead sections must be available before enabling this route.");
         VehicleSnapshotBridge.configureRoute(dimension, config.transponderId, config.routeId,
                 config.sections.stream().map(dev.nestaida.mtr4atc.common.BlockSectionId::new)
                         .collect(java.util.stream.Collectors.toSet()),
