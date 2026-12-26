@@ -126,10 +126,10 @@ public final class AtcClientNetworking {
         if (graphAvailable) {
             graphRevision = buf.readLong();
             graphTruncated = buf.readBoolean();
-            int graphCount = bounded(buf.readVarInt(), 0, 8192);
+            int graphCount = bounded(buf.readVarInt(), 0, 4096);
             for (int i = 0; i < graphCount; i++) {
                 String id = buf.readString(256);
-                int pointCount = bounded(buf.readVarInt(), 2, 6);
+                int pointCount = bounded(buf.readVarInt(), 2, 4);
                 List<MapPoint> points = new ArrayList<>();
                 for (int point = 0; point < pointCount; point++)
                     points.add(new MapPoint(buf.readDouble(), buf.readDouble()));
