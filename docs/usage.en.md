@@ -113,7 +113,7 @@ Arguments:
 
 Do not put spaces in CSV lists. IDs are case-sensitive. The conflict list contains **route IDs**, not section IDs.
 
-In the example, crossing transponder `tp-east` attempts to reserve sections `A,B` for route `east`, protects section `A`, and checks section `C) as the look-ahead section. No conflicting route is declared.
+In the example, crossing transponder `tp-east` attempts to reserve sections `A,B` for route `east`, protects section `A`, and checks section `C` as the look-ahead section. No conflicting route is declared.
 
 Behavior:
 
