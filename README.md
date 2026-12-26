@@ -84,6 +84,25 @@ The resource pack remains responsible for declaring the vehicle ID. The server o
 - Executing scripts supplied by an untrusted client resource pack.
 - Assuming every carriage in a consist should independently execute the same ATC controller.
 
+
+## Phase 0 source investigation (2026-12-26)
+
+The MTR fork's Gradle metadata identifies MTR 4.0.5 / Minecraft 1.20.4 and depends on Transport Simulation Core 0.0.1. The source-level inspection of TSC establishes a promising integration path:
+
+- TSC owns one Simulator per dimension and advances it on its own simulation thread when threaded simulation is enabled.
+- Simulator inherits the public sidings collection from Data.
+- Siding.iterateVehicles(Consumer<Vehicle>) exposes the currently active consist objects.
+- Each TSC Vehicle has a runtime instance ID, getHeadPositionAndTiltAngle(), and vehicleExtraData.immutableVehicleCars; each VehicleCar exposes its resource-pack ID via getVehicleId().
+- Simulator.run(Runnable) is the supported way to marshal work onto the simulation thread. Conversely, Minecraft world/block access must remain on the logical server thread.
+
+**Proposed detection pipeline:** hook the TSC simulation tick (only to copy immutable vehicle snapshots), publish those snapshots to a concurrent hand-off, then perform transponder lookup and script invocation on the Minecraft server thread. This avoids reading mutable TSC state from the Minecraft thread and avoids reading Minecraft world state from the TSC thread. The precise Mixin target and tick phase still require validation against the exact bundled 0.0.1 jar.
+
+MTR's Init.main and TSC Main.simulators are private. Avoid depending on those fields if a tick hook directly on TSC Simulator is viable. This remains a prototype integration point, not a stable public addon API.
+
+### Vehicle-to-script selection
+
+MTR4's TSC Vehicle represents a complete running consist, while its immutableVehicleCars contains the individual resource vehicle IDs. The runtime ID identifies the active consist instance. Phase 0 must settle a deterministic policy for mixed consists. Initial recommendation: select the script from the leading car in the consist's current travel direction, but expose all car IDs and indexes to the script context. This prevents every trailer from independently starting a duplicate ATC controller.
+
 ## Development status
 
 The repository was empty at initialization. This README records the initial architecture and the research gates; implementation should begin only after Phase 0 confirms the correct server-side integration point.
