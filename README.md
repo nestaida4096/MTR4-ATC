@@ -11,7 +11,7 @@ A server-authoritative ATC / transponder addon for the Minecraft Transit Railway
 
 ## Goal
 
-A wayside transponder block transmits an integer signal to a passing MTR vehicle. The server resolves the vehicle's resource-pack vehicle ID to a server-installed script, then invokes that script with a server-side context. The script—not the transponder block—owns the interpretation of the integer and all ATC / block-control logic.
+A wayside transponder block transmits an integer signal to a passing MTR vehicle. The server resolves the vehicle's resource-pack vehicle ID to a server-installed script, then invokes that script with a server-side context. The ground system owns all ATC and block-control logic. The vehicle-side server script only interprets the received integer and applies the vehicle-specific response.
 
 The intended operating model resembles the block-occupancy and signal-control architecture of RealTrainMod, while respecting MTR4's vehicle/consist model.
 
@@ -21,7 +21,7 @@ The intended operating model resembles the block-occupancy and signal-control ar
 2. **Server-side detection**: the server detects a vehicle crossing / entering the configured detection area. Client packets must not be authoritative for signal delivery.
 3. **Vehicle identity**: resolve the MTR4 resource vehicle ID (the ID declared in the resource pack), separately from the runtime vehicle-instance ID.
 4. **Script registry**: resolve the resource vehicle ID to a script installed on the server. Scripts are never downloaded from a client resource pack.
-5. **Script runtime**: invoke a bounded server-side scripting API with a vehicle instance context, signal value, transponder position/ID, world and tick information.
+5. **Script runtime**: invoke a bounded server-side scripting API with a vehicle instance context, signal value, transponder ID and tick information. Do not expose mutable ground-world or interlocking state to vehicle scripts.
 6. **ATC state**: persist runtime state per world and runtime vehicle instance; do not key mutable state only by the resource vehicle ID because multiple vehicles can share the same resource definition.
 7. **Diagnostics**: log script load failures, unresolved vehicle IDs, delivery events and script exceptions with enough context to diagnose server issues.
 
@@ -79,7 +79,7 @@ The resource pack remains responsible for declaring the vehicle ID. The server o
 ### Phase 3 — ATC / block system
 - Add occupancy and block reservation primitives.
 - Add signal aspects and configurable braking/target-speed data contracts.
-- Keep train control policy in scripts; keep shared occupancy and safety invariants in the Java runtime.
+- Keep occupancy, route reservation, interlocking and wayside signal decisions entirely in the ground-side Java runtime. Vehicle scripts interpret the received integer and apply vehicle-specific control responses only.
 
 ### Phase 4 — Validation and release
 - Unit tests for signal delivery, duplicate suppression, vehicle identity and persistence.
@@ -153,7 +153,7 @@ The runtime contract is therefore deliberately small:
 4. The vehicle script interprets the integer and updates that vehicle's control state through a constrained API.
 5. The vehicle script does not query or mutate ground-side block/interlocking state directly. Any required information must be encoded in the transmitted signal or in a separately versioned, explicitly permitted vehicle context.
 
-The same integer value may have different meanings for different vehicle families; therefore signal-code interpretation belongs to the vehicle script, while the ground side only selects the code according to the configured wayside system. A future shared signal-code profile may be provided as an optional convention, not as a hard-coded assumption.
+The same integer value may have different meanings for different vehicle families; therefore signal-code interpretation belongs to the vehicle script, while the ground side selects the code according to its own configured wayside system. A future shared signal-code profile may be provided as an optional convention, not as a hard-coded assumption.
 
 ### Script identity and consists
 
