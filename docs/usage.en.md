@@ -38,93 +38,42 @@ If the blocks are not visible in the creative inventory, an operator can obtain 
 
 All configuration commands require permission level 2 (operator). Coordinates are block coordinates.
 
-## 4. Configure track sections
+## 4. Place section markers and transponders
 
-Place track-section markers where occupancy should be detected, then assign a section ID:
+You do not need to type IDs or coordinates into commands.
 
-```mcfunction
-/mtr4atc section <x> <y> <z> <sectionId>
-```
+1. Place `mtr4_atc:track_section` where track occupancy should be monitored.
+2. Place `mtr4_atc:transponder` where a wayside trigger is required.
+3. Press `O` in the world to open the ATC management screen.
+4. The GUI lists markers currently loaded in the active dimension.
 
-Example:
+Each marker receives a persistent internal ID automatically when placed. Operators do not enter IDs or coordinates. One section marker represents one logical section. Markers in unloaded chunks disappear from the available list and their sections fail safe as unavailable. The mod never force-loads chunks.
 
-```mcfunction
-/mtr4atc section 0 64 0 A
-/mtr4atc section 16 64 0 B
-/mtr4atc section 32 64 0 C
-```
-
-- Multiple markers may share one section ID. Their detection volumes are combined into one logical section.
-- Occupancy uses the tracked bogie positions of the consist.
-- If a marker's chunk is unloaded, its section is treated as unavailable (fail-safe). The mod does not force-load chunks.
-- IDs are case-sensitive.
-
-## 5. Configure a transponder
-
-Place a transponder and assign its ID and fallback integer:
+To obtain the blocks:
 
 ```mcfunction
-/mtr4atc transponder <x> <y> <z> <transponderId> <fallbackInt32>
+/give @s mtr4_atc:track_section
+/give @s mtr4_atc:transponder
 ```
 
-Example:
+## 5. Configure routes in the GUI
 
-```mcfunction
-/mtr4atc transponder 0 65 0 tp-east 0
-```
+Route creation, editing and deletion are managed through the ATC screen. Normal operation does not require configuration commands or manual edits to `routes.json`.
 
-The integer is a signed 32-bit value (-2147483648 through 2147483647). Keep transponder IDs unique within a dimension.
+1. Select **New**.
+2. Choose the required transponder from the **Transponder** selector.
+3. Select one or more sections in **Route sections**.
+4. Choose the **Protected section**. It must be included in the route.
+5. Optionally choose a **Look-ahead section** outside the route.
+6. Optionally check existing conflicting routes, then select **Save**.
 
-The legacy command below is also available. It changes the fallback integer while preserving the transponder's current ID:
+The server generates the internal route ID and preserves it when the route is edited. Operators do not enter route IDs, section IDs, transponder IDs, coordinates, CSV lists or raw signal integers.
 
-```mcfunction
-/mtr4atc signal <x> <y> <z> <fallbackInt32>
-```
+Default aspect values are STOP=`0`, CAUTION=`1`, and PROCEED=`2`. On save, the server checks operator permission, marker existence and loaded state, protected/look-ahead membership, duplicate transponder bindings and conflicting route references. A route that currently holds a reservation cannot be edited or deleted; wait until its reservation is released.
 
-When a transponder has no configured route, its fallback integer is sent to the consist.
+Select an existing route from the top selector to edit it. Delete is available from the same screen. Only markers in the active dimension and currently loaded chunks are shown.
 
-## 6. Configure routes and wayside aspects
-
-Routes are never inferred from nearby blocks. An operator explicitly defines section IDs and conflicting route IDs:
-
-```mcfunction
-/mtr4atc route <routeId> <transponderId> <protectedSection> <nextSection|-> <sectionsCsv> <conflictsCsv|-> <stopInt> <cautionInt> <proceedInt>
-```
-
-Example:
-
-```mcfunction
-/mtr4atc route east tp-east A C A,B - -1 2 3
-```
-
-Arguments:
-
-| Argument | Meaning |
-|---|---|
-| `routeId` | Unique route ID |
-| `transponderId` | Transponder ID that activates this route |
-| `protectedSection` | Section protected by the signal; must be in the route |
-| `nextSection` | Look-ahead section outside the route, or `-` |
-| `sectionsCsv` | Comma-separated section IDs reserved by this route |
-| `conflictsCsv` | Comma-separated IDs of conflicting routes, or `-` |
-| `stopInt` | Integer sent for STOP |
-| `cautionInt` | Integer sent for CAUTION |
-| `proceedInt` | Integer sent for PROCEED |
-
-Do not put spaces in CSV lists. IDs are case-sensitive. The conflict list contains **route IDs**, not section IDs.
-
-In the example, crossing transponder `tp-east` attempts to reserve sections `A,B` for route `east`, protects section `A`, and checks section `C` as the look-ahead section. No conflicting route is declared.
-
-Behavior:
-
-- If reservation fails, the protected section is occupied, or a required section is unavailable/out of service, the STOP integer is sent.
-- If the look-ahead section is occupied or reserved, the CAUTION integer is sent.
-- Otherwise, a successfully reserved route sends the PROCEED integer.
-- A missing aspect mapping resolves to the fail-safe integer `0`.
-- After the consist enters the route, its reservation is released once the complete tracked bogie footprint has left all route sections.
-
-Route definitions are saved in `config/mtr4-atc/routes.json` and loaded at server startup. A route that references markers in unloaded chunks remains pending; those sections stay unavailable until the required markers are loaded. To replace an existing route or transponder binding, edit `routes.json` and restart the server. The file is limited to 256 KiB and 256 routes.
-
+## 6. Vehicle signal profiles
 ## 7. Vehicle signal profiles
 
 Vehicle control profiles are server-owned JSON files. Executable code is never loaded from client resource packs.
