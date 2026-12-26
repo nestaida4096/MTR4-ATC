@@ -40,6 +40,15 @@ public final class AtcConfigurationNetworking {
             List<BlockPos> sectionMarkers = new ArrayList<>();
             List<String> conflicts = new ArrayList<>();
             long graphRevision = -1;
+            double pageCenterX = player.getX(), pageCenterZ = player.getZ(), pageRadius = 4096;
+            if (action == 6) {
+                pageCenterX = buf.readDouble();
+                pageCenterZ = buf.readDouble();
+                pageRadius = buf.readDouble();
+                if (!Double.isFinite(pageCenterX) || !Double.isFinite(pageCenterZ)
+                        || !Double.isFinite(pageRadius) || pageRadius < 64 || pageRadius > 4096)
+                    throw new IllegalArgumentException("Invalid graph page bounds");
+            }
             if (action == 5) {
                 graphRevision = buf.readLong();
                 int edgeCount = bounded(buf.readVarInt(), 1, 8192, "graph edge count");
@@ -60,8 +69,10 @@ public final class AtcConfigurationNetworking {
             }
             BlockPos finalTransponder = transponder, finalProtected = protectedMarker, finalNext = nextMarker;
             long finalGraphRevision = graphRevision;
+            double finalPageCenterX = pageCenterX, finalPageCenterZ = pageCenterZ, finalPageRadius = pageRadius;
             server.execute(() -> handle(player, action, oldRouteId, enabled, finalTransponder,
-                    sectionMarkers, finalProtected, finalNext, conflicts, finalGraphRevision));
+                    sectionMarkers, finalProtected, finalNext, conflicts, finalGraphRevision,
+                    finalPageCenterX, finalPageCenterZ, finalPageRadius));
         });
     }
 
@@ -72,7 +83,8 @@ public final class AtcConfigurationNetworking {
 
     private static void handle(ServerPlayerEntity player, int action, String oldRouteId, boolean enabled,
                                BlockPos transponderPos, List<BlockPos> sectionPositions,
-                               BlockPos protectedPos, BlockPos nextPos, List<String> conflicts, long graphRevision) {
+                               BlockPos protectedPos, BlockPos nextPos, List<String> conflicts, long graphRevision,
+                               double pageCenterX, double pageCenterZ, double pageRadius) {
         if (!player.hasPermissionLevel(2)) {
             sendSnapshot(player, "Operator permission is required.");
             return;
@@ -81,6 +93,10 @@ public final class AtcConfigurationNetworking {
         try {
             if (action == 0) {
                 sendSnapshot(player, "Loaded current dimension.");
+                return;
+            }
+            if (action == 6) {
+                sendSnapshot(player, "Loaded rail graph page.", pageCenterX, pageCenterZ, pageRadius);
                 return;
             }
             if (action == 1) {
@@ -310,6 +326,11 @@ public final class AtcConfigurationNetworking {
     }
 
     private static void sendSnapshot(ServerPlayerEntity player, String status) {
+        sendSnapshot(player, status, player.getX(), player.getZ(), 4096);
+    }
+
+    private static void sendSnapshot(ServerPlayerEntity player, String status,
+                                     double pageCenterX, double pageCenterZ, double pageRadius) {
         String dimension = player.getServerWorld().getRegistryKey().getValue().toString();
         List<SectionVolume> sections = TrackSectionRegistry.volumes(dimension).stream().limit(4096).toList();
         List<TransponderVolume> transponders = TransponderRegistry.volumes(dimension).stream().limit(4096).toList();
@@ -357,7 +378,7 @@ public final class AtcConfigurationNetworking {
             RailGraphSnapshot graph = graphOptional.get();
             out.writeLong(graph.revision());
             List<RailGraphEdge> visibleEdges = graph.edges().stream()
-                    .filter(edge -> horizontalDistanceSquared(edge, player.getX(), player.getZ()) <= 4096L * 4096L)
+                    .filter(edge -> horizontalDistanceSquared(edge, pageCenterX, pageCenterZ) <= pageRadius * pageRadius)
                     .sorted(java.util.Comparator.comparing(edge -> edge.id().value()))
                     .limit(8193).toList();
             boolean truncated = visibleEdges.size() > 8192;
@@ -381,11 +402,11 @@ public final class AtcConfigurationNetworking {
         ServerPlayNetworking.send(player, RESPONSE, out);
     }
 
-    private static long horizontalDistanceSquared(RailGraphEdge edge, double x, double z) {
+    private static double horizontalDistanceSquared(RailGraphEdge edge, double x, double z) {
         double midX = (edge.first().x() + edge.second().x()) * 0.5;
         double midZ = (edge.first().z() + edge.second().z()) * 0.5;
         double dx = midX - x, dz = midZ - z;
-        return (long) Math.min(Long.MAX_VALUE, dx * dx + dz * dz);
+        return dx * dx + dz * dz;
     }
 
     private static String safeMessage(Exception exception) {
