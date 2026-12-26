@@ -124,9 +124,13 @@ public final class AtcConfigurationNetworking {
                     && route.transponderId.equals(transponderId))
                 throw new IOException("This transponder is already assigned to another route.");
         }
-        if (old != null && (!sections.containsAll(old.sections) || !sections.contains(old.protectedSection)
-                || old.nextSection != null && !sections.contains(old.nextSection)))
-            throw new IOException("Load every marker used by this route before editing it.");
+        if (old != null) {
+            java.util.Set<String> availableIds = TrackSectionRegistry.volumes(dimension).stream()
+                    .map(section -> section.sectionId().value()).collect(java.util.stream.Collectors.toSet());
+            if (!availableIds.containsAll(old.sections) || !availableIds.contains(old.protectedSection)
+                    || old.nextSection != null && !availableIds.contains(old.nextSection))
+                throw new IOException("Load every marker used by this route before editing it.");
+        }
         String routeId = old == null ? "route-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20) : old.routeId;
         RouteConfigStore.RouteConfig config = new RouteConfigStore.RouteConfig(dimension, transponderId,
                 routeId, protectedSection, nextSection, sections, List.copyOf(conflicts), 0, 1, 2);
