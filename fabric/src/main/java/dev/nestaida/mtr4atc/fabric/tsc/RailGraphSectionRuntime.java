@@ -105,6 +105,19 @@ public final class RailGraphSectionRuntime {
         return Set.copyOf(ids);
     }
 
+    public static Map<String, Vec3> graphSectionPositions(String dimension) {
+        RailGraphSnapshot graph = TscRailGraphBridge.snapshot(dimension).orElse(null);
+        if (graph == null) return Map.of();
+        CachedGeometry geometry = geometryFor(dimension, graph, loadStore(dimension));
+        Map<String, Vec3> positions = new HashMap<>();
+        for (RailGraphSectionOccupancyTracker.SectionGeometry section : geometry.geometries) {
+            if (!section.available() || section.edges().isEmpty()) continue;
+            List<Vec3> points = section.edges().get(0).geometry();
+            if (!points.isEmpty()) positions.put(section.sectionId().value(), points.get(0));
+        }
+        return Map.copyOf(positions);
+    }
+
     public static Map<String, Vec3> virtualTransponderPositions(String dimension) {
         RailGraphSnapshot graph = TscRailGraphBridge.snapshot(dimension).orElse(null);
         if (graph == null) return Map.of();
