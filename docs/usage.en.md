@@ -22,9 +22,23 @@ This build targets Fabric only. Forge/NeoForge and other Minecraft/MTR versions 
 
 Artifacts are uploaded only after a successful build and expire after 30 days. Use the production JAR in the artifact, not a sources or development JAR.
 
-## 3. Blocks
+## 3. Rail-graph workflow (recommended)
 
-The mod registers two blocks:
+You normally do not need to place section markers or transponder blocks manually.
+
+1. Press `O` in the world to open the TSC rail graph map.
+2. Click connected rails to select the edges that form one section. Right-drag to pan and use the wheel to zoom.
+3. Select **Save as section**. The server generates the section ID.
+4. At boundaries with exactly one unambiguous approach rail, the server creates virtual entry transponders on the approach side and generates the default route automatically. No physical block placement is required.
+5. Create adjacent sections in the same way. Where the next section is uniquely identifiable, it is used for the look-ahead aspect check.
+
+Ambiguous junction boundaries are deliberately skipped and shown as warnings. The automatic workflow does not create a transponder where the approach direction is unclear. If a saved rail edge disappears or no longer matches the TSC graph, the section becomes unavailable and route reservation is rejected.
+
+The map uses TSC rail data and sampled RailMath curves. It does not force-load Minecraft chunks. The map is limited to 4096 blocks around the player and at most 8192 displayed rails.
+
+## 4. Blocks
+
+The mod also registers two blocks for the compatibility/manual workflow:
 
 - `mtr4_atc:track_section`: a marker used for track-section occupancy detection.
 - `mtr4_atc:transponder`: a wayside transponder that detects a passing consist and sends an integer signal.
@@ -38,13 +52,13 @@ If the blocks are not visible in the creative inventory, an operator can obtain 
 
 Block placement is performed in-world. Route and marker configuration is handled through the operator GUI; server-side changes require operator permission.
 
-## 4. Place section markers and transponders
+## 5. Place section markers and transponders
 
 You do not need to type IDs or coordinates into commands.
 
 1. Place `mtr4_atc:track_section` where track occupancy should be monitored.
 2. Place `mtr4_atc:transponder` where a wayside trigger is required.
-3. Press `O` in the world to open the ATC management screen.
+3. Press `O` to open the rail graph map, then select **Route management** to open the legacy block-marker route editor.
 4. The GUI lists markers currently loaded in the active dimension.
 
 Each marker receives a persistent internal ID automatically when placed. Operators do not enter IDs or coordinates. To combine multiple markers into one logical section, select them in the GUI and choose **Group sections**; the server generates the shared section ID. Grouped markers must be in the same chunk so they become unavailable together when that chunk unloads. For safety, remove or edit routes that reference the old sections before grouping. Markers in unloaded chunks disappear from the available list and their sections fail safe as unavailable. The mod never force-loads chunks.
@@ -56,7 +70,7 @@ To obtain the blocks:
 /give @s mtr4_atc:transponder
 ```
 
-## 5. Configure routes in the GUI
+## 6. Configure routes in the GUI
 
 Route creation, editing and deletion are managed through the ATC screen. Normal operation does not require configuration commands or manual edits to `routes.json`.
 
@@ -73,7 +87,6 @@ Default aspect values are STOP=`0`, CAUTION=`1`, and PROCEED=`2`. On save, the s
 
 Select an existing route from the top selector to edit it. **Duplicate** creates a draft copy; choose a different transponder before saving it. **Preview** summarizes the selected route, and **Enable/Disable** changes its operating state. The list distinguishes ready, waiting for unloaded markers, and disabled routes. Delete is available from the same screen. A route with an active reservation cannot be edited, disabled or deleted. Only markers in the active dimension and currently loaded chunks are shown.
 
-## 6. Vehicle signal profiles
 ## 7. Vehicle signal profiles
 
 Vehicle control profiles are server-owned JSON files. Executable code is never loaded from client resource packs.
