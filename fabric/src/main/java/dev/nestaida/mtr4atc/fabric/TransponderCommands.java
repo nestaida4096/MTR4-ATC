@@ -34,6 +34,6 @@ public final class TransponderCommands {
                                                             transponder.configure(transponder.getTransponderId(), value);
                                                             source.sendFeedback(() -> Text.literal("Transponder " + transponder.getTransponderId() + " at " + pos + " now transmits integer " + value), false);
                                                             return 1;
-                                                        }))))))));
+                                                        })))))));
     }
 }
