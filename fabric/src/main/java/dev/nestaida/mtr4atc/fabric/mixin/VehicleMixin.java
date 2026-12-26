@@ -9,11 +9,11 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(Vehicle.class)
+@Mixin(value = Vehicle.class, remap = false)
 public abstract class VehicleMixin {
-    @Shadow @Final private boolean isClientside;
+    @Shadow(remap = false) @Final private boolean isClientside;
 
-    @Inject(method = "simulate", at = @At("TAIL"))
+    @Inject(method = "simulate", at = @At("TAIL"), remap = false)
     private void mtr4atc$captureServerVehicle(CallbackInfo ci) {
         VehicleSnapshotBridge.capture((Vehicle) (Object) this, isClientside);
     }
