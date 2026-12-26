@@ -13,6 +13,7 @@ public final class Mtr4AtcClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        AtcClientNetworking.register();
         openManagement = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.mtr4_atc.open_management",
                 InputUtil.Type.KEYSYM,
