@@ -33,6 +33,7 @@ public final class RailGraphMapScreen extends UiEngineScreen {
             snapshot = value;
             if (!fitted && value.graphAvailable() && !value.graphEdges().isEmpty()) fitGraph();
             if (!value.graphAvailable()) status = value.graphStatus();
+            else if (!value.status().isBlank() && !value.status().equals("Loaded current dimension.")) status = value.status();
             else if (!hadGraph) status = "TSCレールグラフを取得しました。";
             relayout();
         });
@@ -49,10 +50,12 @@ public final class RailGraphMapScreen extends UiEngineScreen {
         double minX = Double.POSITIVE_INFINITY, maxX = Double.NEGATIVE_INFINITY;
         double minZ = Double.POSITIVE_INFINITY, maxZ = Double.NEGATIVE_INFINITY;
         for (AtcClientNetworking.GraphEdge edge : snapshot.graphEdges()) {
-            minX = Math.min(minX, Math.min(edge.x1(), edge.x2()));
-            maxX = Math.max(maxX, Math.max(edge.x1(), edge.x2()));
-            minZ = Math.min(minZ, Math.min(edge.z1(), edge.z2()));
-            maxZ = Math.max(maxZ, Math.max(edge.z1(), edge.z2()));
+            for (AtcClientNetworking.MapPoint point : edge.points()) {
+                minX = Math.min(minX, point.x());
+                maxX = Math.max(maxX, point.x());
+                minZ = Math.min(minZ, point.z());
+                maxZ = Math.max(maxZ, point.z());
+            }
         }
         centerX = (minX + maxX) * 0.5;
         centerZ = (minZ + maxZ) * 0.5;
@@ -71,8 +74,12 @@ public final class RailGraphMapScreen extends UiEngineScreen {
         if (snapshot.graphAvailable()) {
             for (AtcClientNetworking.GraphEdge edge : snapshot.graphEdges()) {
                 int color = selected.contains(edge.id()) ? 0xFFFFB347 : 0xFF6F9DB5;
-                drawSegment(context, screenX(edge.x1()), screenY(edge.z1()),
-                        screenX(edge.x2()), screenY(edge.z2()), color);
+                for (int point = 1; point < edge.points().size(); point++) {
+                    AtcClientNetworking.MapPoint a = edge.points().get(point - 1);
+                    AtcClientNetworking.MapPoint b = edge.points().get(point);
+                    drawSegment(context, screenX(a.x()), screenY(a.z()),
+                            screenX(b.x()), screenY(b.z()), color);
+                }
             }
         }
         context.fill(8, 5, 82, 28, 0xFF34495E);
@@ -120,8 +127,13 @@ public final class RailGraphMapScreen extends UiEngineScreen {
             AtcClientNetworking.GraphEdge nearest = null;
             double nearestDistance = 9;
             for (AtcClientNetworking.GraphEdge edge : snapshot.graphEdges()) {
-                double distance = distanceToSegment(x, y, screenX(edge.x1()), screenY(edge.z1()),
-                        screenX(edge.x2()), screenY(edge.z2()));
+                double distance = Double.POSITIVE_INFINITY;
+                for (int point = 1; point < edge.points().size(); point++) {
+                    AtcClientNetworking.MapPoint a = edge.points().get(point - 1);
+                    AtcClientNetworking.MapPoint b = edge.points().get(point);
+                    distance = Math.min(distance, distanceToSegment(x, y, screenX(a.x()), screenY(a.z()),
+                            screenX(b.x()), screenY(b.z())));
+                }
                 if (distance < nearestDistance) { nearestDistance = distance; nearest = edge; }
             }
             if (nearest != null) {
