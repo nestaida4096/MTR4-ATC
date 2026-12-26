@@ -26,3 +26,5 @@ jobs:
         run: gradle :common:test
       - name: Build Fabric 1.20.1 adapter
         run: gradle :fabric:build
+      - name: Inspect exact MTR and embedded TSC binaries
+        run: gradle :fabric:inspectMtrBinary
