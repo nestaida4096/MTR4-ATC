@@ -23,8 +23,8 @@ dependencies {
     implementation project(':common')
     include project(':common')
     modCompileOnly "maven.modrinth:XKPAmI6u:${project.mtr_modrinth_version}"
-    modImplementation 'net.fabricmc:sponge-mixin:0.13.4+mixin.0.8.7'
-    annotationProcessor 'net.fabricmc:sponge-mixin:0.13.4+mixin.0.8.7'
+    modImplementation 'net.fabricmc:sponge-mixin:0.15.4+mixin.0.8.7'
+    annotationProcessor 'net.fabricmc:sponge-mixin:0.15.4+mixin.0.8.7'
 }
 
 processResources {
