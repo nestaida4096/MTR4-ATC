@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class RailGraphSectionRuntime {
     private static final long STORE_REFRESH_NANOS = 1_000_000_000L;
     private static final Map<String, CachedStore> STORES = new ConcurrentHashMap<>();
+    private static final Map<String, CachedGeometry> GEOMETRIES = new ConcurrentHashMap<>();
     private static final Map<String, Set<BlockSectionId>> KNOWN_SECTION_IDS = new ConcurrentHashMap<>();
     private static final Map<String, String> ROUTE_SIGNATURES = new ConcurrentHashMap<>();
 
@@ -25,34 +26,9 @@ public final class RailGraphSectionRuntime {
             RailGraphSectionOccupancyTracker occupancy) {
         String dimension = snapshot.dimension();
         CachedStore store = loadStore(dimension);
-        List<RailGraphSectionOccupancyTracker.SectionGeometry> geometries = new ArrayList<>();
-        Map<String, RailGraphSectionOccupancyTracker.SectionGeometry> byId = new HashMap<>();
-
-        for (RailGraphSectionStore.Section stored : store.sections) {
-            if (!dimension.equals(stored.dimension)) continue;
-            List<RailGraphEdge> edges = new ArrayList<>();
-            boolean available = graph != null && dimension.equals(graph.dimension());
-            if (available) {
-                for (String edgeId : stored.edges) {
-                    try {
-                        RailGraphEdge edge = graph.edge(RailEdgeId.parse(edgeId)).orElse(null);
-                        if (edge == null || edge.geometry().size() < 2) {
-                            available = false;
-                            break;
-                        }
-                        edges.add(edge);
-                    } catch (IllegalArgumentException exception) {
-                        available = false;
-                        break;
-                    }
-                }
-            }
-            RailGraphSectionOccupancyTracker.SectionGeometry geometry =
-                    new RailGraphSectionOccupancyTracker.SectionGeometry(
-                            new BlockSectionId(stored.sectionId), available ? edges : List.of(), available);
-            geometries.add(geometry);
-            byId.put(stored.sectionId, geometry);
-        }
+        CachedGeometry cachedGeometry = geometryFor(dimension, graph, store);
+        List<RailGraphSectionOccupancyTracker.SectionGeometry> geometries = cachedGeometry.geometries;
+        Map<String, RailGraphSectionOccupancyTracker.SectionGeometry> byId = cachedGeometry.byId;
 
         occupancy.update(snapshot, geometries, interlocking);
         Set<BlockSectionId> currentIds = new HashSet<>();
@@ -65,14 +41,7 @@ public final class RailGraphSectionRuntime {
         }
         if (graph == null || !dimension.equals(graph.dimension())) return List.of();
 
-        Map<RailEdgeId, String> sectionByEdge = new HashMap<>();
-        for (RailGraphSectionStore.Section candidate : store.sections) {
-            if (!dimension.equals(candidate.dimension)) continue;
-            for (String edge : candidate.edges) {
-                try { sectionByEdge.put(RailEdgeId.parse(edge), candidate.sectionId); }
-                catch (IllegalArgumentException ignored) { }
-            }
-        }
+        Map<RailEdgeId, String> sectionByEdge = cachedGeometry.sectionByEdge;
 
         List<TransponderVolume> virtualTransponders = new ArrayList<>();
         for (RailGraphSectionStore.Section stored : store.sections) {
@@ -182,6 +151,44 @@ public final class RailGraphSectionRuntime {
         return dx * dx + dy * dy + dz * dz;
     }
 
+    private static CachedGeometry geometryFor(String dimension, RailGraphSnapshot graph, CachedStore store) {
+        long revision = graph == null ? -1 : graph.revision();
+        CachedGeometry previous = GEOMETRIES.get(dimension);
+        if (previous != null && previous.graphRevision == revision
+                && previous.storeLoadedAtNanos == store.loadedAtNanos) return previous;
+
+        List<RailGraphSectionOccupancyTracker.SectionGeometry> geometries = new ArrayList<>();
+        Map<String, RailGraphSectionOccupancyTracker.SectionGeometry> byId = new HashMap<>();
+        Map<RailEdgeId, String> sectionByEdge = new HashMap<>();
+        for (RailGraphSectionStore.Section stored : store.sections) {
+            if (!dimension.equals(stored.dimension)) continue;
+            List<RailGraphEdge> edges = new ArrayList<>();
+            boolean available = graph != null && dimension.equals(graph.dimension());
+            for (String edgeId : stored.edges) {
+                try {
+                    RailEdgeId id = RailEdgeId.parse(edgeId);
+                    sectionByEdge.put(id, stored.sectionId);
+                    if (available) {
+                        RailGraphEdge edge = graph.edge(id).orElse(null);
+                        if (edge == null || edge.geometry().size() < 2) available = false;
+                        else edges.add(edge);
+                    }
+                } catch (IllegalArgumentException exception) {
+                    available = false;
+                }
+            }
+            RailGraphSectionOccupancyTracker.SectionGeometry geometry =
+                    new RailGraphSectionOccupancyTracker.SectionGeometry(
+                            new BlockSectionId(stored.sectionId), available ? edges : List.of(), available);
+            geometries.add(geometry);
+            byId.put(stored.sectionId, geometry);
+        }
+        CachedGeometry updated = new CachedGeometry(revision, store.loadedAtNanos,
+                List.copyOf(geometries), Map.copyOf(byId), Map.copyOf(sectionByEdge));
+        GEOMETRIES.put(dimension, updated);
+        return updated;
+    }
+
     private static String routeId(String sectionId, String transponderId) {
         return "graph-" + sectionId + "-" + transponderId;
     }
@@ -205,7 +212,11 @@ public final class RailGraphSectionRuntime {
         }
     }
 
-    public static void clear() { STORES.clear(); KNOWN_SECTION_IDS.clear(); ROUTE_SIGNATURES.clear(); }
+    public static void clear() { STORES.clear(); GEOMETRIES.clear(); KNOWN_SECTION_IDS.clear(); ROUTE_SIGNATURES.clear(); }
 
     private record CachedStore(long loadedAtNanos, List<RailGraphSectionStore.Section> sections) {}
+    private record CachedGeometry(long graphRevision, long storeLoadedAtNanos,
+            List<RailGraphSectionOccupancyTracker.SectionGeometry> geometries,
+            Map<String, RailGraphSectionOccupancyTracker.SectionGeometry> byId,
+            Map<RailEdgeId, String> sectionByEdge) {}
 }
