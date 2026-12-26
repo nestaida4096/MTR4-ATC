@@ -14,7 +14,7 @@ All normal track-section, transponder and route configuration is performed throu
 
 The client sends only selections to the server. The server checks operator permission, verifies that every selected block entity still exists in a loaded chunk and the active dimension, validates route membership and conflict references, persists the configuration atomically, and updates the live ground-side route runtime. Client-side state is never authoritative.
 
-A section marker initially represents one logical section. Select multiple markers and use **Group sections** to give them one server-generated shared section ID. Grouping is rejected while any saved route references the old section IDs; edit or delete those routes first. Unloaded marker chunks are not force-loaded and are treated as unavailable.
+A section marker initially represents one logical section. Select multiple markers and use **Group sections** to give them one server-generated shared section ID. Grouped markers must be in the same chunk so they become unavailable together when that chunk unloads. Grouping is rejected while any saved route references the old section IDs; edit or delete those routes first. Unloaded marker chunks are not force-loaded and are treated as unavailable.
 
 ## Persistence and migration
 
