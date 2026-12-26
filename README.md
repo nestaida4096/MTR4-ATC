@@ -196,3 +196,10 @@ Do not treat the current prototype as a usable ATC installation yet. It is the f
 The upstream MTR source at commit 739dba44 declares the shaded dependency org.mtr:Transport-Simulation-Core:0.0.1. That checkout defaults to Minecraft 1.20.4, while the separately published Fabric 1.20.1 artifact is the selected runtime target. This identifies the dependency coordinate but does not yet prove that its 1.20.1 binary exposes the same APIs as the source checkout.
 
 The current public TSC master has moved to Java 21, so it is not a valid substitute for the older 0.0.1 dependency used by the MTR 4.0.5 build. Do not implement a vehicle adapter from current-master signatures. The next source-validation step is to obtain and inspect the exact 0.0.1 source/binary artifact, then verify Simulator, Siding, Vehicle and VehicleCar signatures before writing the hook.
+
+
+## TSC API investigation (2026-12-26)
+
+A source-level investigation of the TSC repository's version-0.0.1 snapshot identified a promising server-side hook: Mixin the tail of `Vehicle.simulate(...)`, skip instances whose private `isClientside` flag is true, and copy immutable vehicle/consist identity and position data. `Siding` stores its vehicle set privately and does not expose the assumed `iterateVehicles(Consumer<Vehicle>)` method in that source snapshot. `Simulator.run(Runnable)` is available for mutations on the TSC simulation thread.
+
+The exact Modrinth 1.20.1 artifact and resolved TSC jar still require bytecode/API verification. The public TSC 0.0.1 source snapshot uses a Java 21 toolchain, while the inspected MTR build helper selects Java 17 for MC 1.20.1. Do not claim Java 17 compatibility until the actual dependency class-file version is checked. See [docs/tsc-api-investigation.md](docs/tsc-api-investigation.md).
