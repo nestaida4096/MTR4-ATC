@@ -29,6 +29,7 @@ public final class Mtr4AtcFabric implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        AtcConfigurationNetworking.register();
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> TransponderCommands.register(dispatcher));
         ServerChunkEvents.CHUNK_LOAD.register(TransponderRegistry::onChunkLoad);
         ServerChunkEvents.CHUNK_UNLOAD.register(TransponderRegistry::onChunkUnload);
