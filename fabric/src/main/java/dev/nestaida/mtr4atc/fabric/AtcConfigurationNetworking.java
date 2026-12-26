@@ -404,10 +404,18 @@ public final class AtcConfigurationNetworking {
     }
 
     private static double horizontalDistanceSquared(RailGraphEdge edge, double x, double z) {
-        double midX = (edge.first().x() + edge.second().x()) * 0.5;
-        double midZ = (edge.first().z() + edge.second().z()) * 0.5;
-        double dx = midX - x, dz = midZ - z;
-        return dx * dx + dz * dz;
+        List<Vec3> points = edge.geometry();
+        double best = Double.POSITIVE_INFINITY;
+        for (int i = 1; i < points.size(); i++) {
+            Vec3 a = points.get(i - 1), b = points.get(i);
+            double dx = b.x() - a.x(), dz = b.z() - a.z();
+            double length = dx * dx + dz * dz;
+            double t = length < 1.0E-12 ? 0 : Math.max(0, Math.min(1,
+                    ((x - a.x()) * dx + (z - a.z()) * dz) / length));
+            double px = x - (a.x() + t * dx), pz = z - (a.z() + t * dz);
+            best = Math.min(best, px * px + pz * pz);
+        }
+        return best;
     }
 
     private static String safeMessage(Exception exception) {
