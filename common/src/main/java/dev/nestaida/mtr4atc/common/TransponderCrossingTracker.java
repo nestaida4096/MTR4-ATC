@@ -15,6 +15,7 @@ import java.util.Set;
 public final class TransponderCrossingTracker {
     private final Map<String, Vec3> previousPositions = new HashMap<>();
     private final Map<String, Set<String>> insideByVehicle = new HashMap<>();
+    private final Map<String, Set<String>> knownVolumesByVehicle = new HashMap<>();
 
     public List<TransponderCrossing> update(VehicleSnapshot snapshot, Collection<TransponderVolume> volumes) {
         if (!snapshot.onRoute()) {
@@ -26,12 +27,15 @@ public final class TransponderCrossingTracker {
         Vec3 current = new Vec3(snapshot.headX(), snapshot.headY(), snapshot.headZ());
         Vec3 previous = previousPositions.put(vehicleKey, current);
         Set<String> inside = insideByVehicle.computeIfAbsent(vehicleKey, ignored -> new HashSet<>());
+        Set<String> known = knownVolumesByVehicle.computeIfAbsent(vehicleKey, ignored -> new HashSet<>());
+        Set<String> present = new HashSet<>();
 
         if (previous == null) {
             for (TransponderVolume volume : volumes) {
-                if (snapshot.dimension().equals(volume.dimension()) && volume.contains(current)) {
-                    inside.add(volume.transponderId());
-                }
+                if (!snapshot.dimension().equals(volume.dimension())) continue;
+                present.add(volume.transponderId());
+                known.add(volume.transponderId());
+                if (volume.contains(current)) inside.add(volume.transponderId());
             }
             return List.of();
         }
@@ -39,20 +43,33 @@ public final class TransponderCrossingTracker {
         List<TransponderCrossing> events = new ArrayList<>();
         for (TransponderVolume volume : volumes) {
             if (!snapshot.dimension().equals(volume.dimension())) continue;
-            boolean wasInside = inside.contains(volume.transponderId());
-            boolean intersects = volume.intersects(previous, current);
+            String transponderId = volume.transponderId();
+            present.add(transponderId);
+            boolean newlyObserved = known.add(transponderId);
             boolean isInside = volume.contains(current);
 
+            // A transponder that was unloaded and later reappears is re-armed from
+            // the current position; do not infer a crossing across an unloaded gap.
+            if (newlyObserved) {
+                if (isInside) inside.add(transponderId);
+                else inside.remove(transponderId);
+                continue;
+            }
+
+            boolean wasInside = inside.contains(transponderId);
+            boolean intersects = volume.intersects(previous, current);
             if (!wasInside && intersects) {
                 events.add(new TransponderCrossing(
-                        snapshot.dimension(), snapshot.consistId(), volume.transponderId(), volume.output(),
+                        snapshot.dimension(), snapshot.consistId(), transponderId, volume.output(),
                         current.x() - previous.x(), current.y() - previous.y(), current.z() - previous.z()
                 ));
             }
 
-            if (isInside) inside.add(volume.transponderId());
-            else inside.remove(volume.transponderId());
+            if (isInside) inside.add(transponderId);
+            else inside.remove(transponderId);
         }
+        known.retainAll(present);
+        inside.retainAll(present);
         return List.copyOf(events);
     }
 
@@ -60,11 +77,13 @@ public final class TransponderCrossingTracker {
         String key = vehicleKey(dimension, consistId);
         previousPositions.remove(key);
         insideByVehicle.remove(key);
+        knownVolumesByVehicle.remove(key);
     }
 
     public void clear() {
         previousPositions.clear();
         insideByVehicle.clear();
+        knownVolumesByVehicle.clear();
     }
 
     public int trackedVehicleCount() {
