@@ -195,6 +195,8 @@ public final class AtcConfigurationNetworking {
                 routeId, protectedSection, nextSection, sections, List.copyOf(conflicts), 0, 1, 2);
         config.enabled = old == null ? Boolean.TRUE : old.isEnabled();
         RouteConfigStore.upsert(config, old == null ? null : old.routeId);
+        dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime
+                .setCustomRouteOverride(dimension, transponderId, true);
         try {
             if (old != null && old.isEnabled()) VehicleSnapshotBridge.removeRoute(dimension, old.routeId);
             if (config.isEnabled()) VehicleSnapshotBridge.configureRoute(dimension, transponderId, routeId,
