@@ -1,0 +1,75 @@
+# TSC API investigation
+
+Date: 2026-12-26
+
+## Scope and source identity
+
+The selected runtime artifact is MTR 4.0.5 Fabric / Minecraft 1.20.1 (Modrinth version `5cxaj3g8`). The public MTR 4.0.5 source snapshot inspected here is commit `739dba4488fd17aaee9a601276387e315876f39e`; its `gradle.properties` targets Minecraft 1.20.4, so it is a source reference and not proof that the 1.20.1 jar is binary-identical.
+
+That MTR source declares `org.mtr:Transport-Simulation-Core:0.0.1` as a shaded dependency. The TSC repository commit `f297074033ee752950d4f2d31b8aa18ce5864c10` is a source snapshot whose `gradle.properties` still declares version `0.0.1`. It is therefore the closest public source match found for the dependency coordinate. The exact resolved Maven jar used by Modrinth's 1.20.1 artifact has not yet been downloaded or hashed; conclusions below are source-verified against that 0.0.1 snapshot, not binary-verified against the target artifact.
+
+## Relevant API
+
+### Simulator and threading
+
+- `org.mtr.core.simulation.Simulator` extends `Data`.
+- `Data.sidings` is a public collection of `Siding` objects.
+- `Simulator.dimension` is public and identifies the dimension.
+- `Simulator.tick()` is public.
+- `Simulator.run(Runnable)` is public and queues work for the simulator thread.
+- In the inspected source, the simulator tick calls `Siding.simulateTrain(...)` before draining the queued runnables. A runnable submitted with `run` therefore executes on the simulator thread after that tick's vehicle simulation and before the next simulation step.
+- TSC `Main` keeps its simulator collection private. MTR Fabric `Init.main` is also a private static field. There is no simple public MTR addon getter for the per-dimension `Simulator` list in the inspected source.
+
+### Siding and vehicle enumeration
+
+- `Siding` owns a **private** `Set<Vehicle> vehicles`.
+- `Siding.simulateTrain(...)` is public and iterates/simulates the active vehicles internally.
+- There is no public `Siding.iterateVehicles(Consumer<Vehicle>)` method in the inspected 0.0.1 source snapshot. Do not write an adapter assuming that method exists; a similarly named iterator in newer source is not proof of 0.0.1 availability.
+- `Siding.iterateVehiclesAndRidingEntities(...)` is public but exposes rider records, not the full vehicle collection. It is not an adequate replacement for vehicle enumeration.
+
+### Vehicle identity and position
+
+- `Vehicle` extends the generated vehicle schema, which in turn inherits the ID-bearing data model. `getId()` returns the runtime vehicle/consist instance ID.
+- `Vehicle.vehicleExtraData` is public.
+- `Vehicle.getIsOnRoute()`, `getReversed()`, `isMoving()`, `getHeadPositionAndTiltAngle()`, and `getVehicleCarsAndPositions()` are public.
+- `VehicleExtraData.immutableVehicleCars` is a public immutable list.
+- `VehicleCar.getVehicleId()` returns the resource-pack vehicle ID for an individual car.
+- `getHeadPositionAndTiltAngle()` returns a position vector and tilt angle. `getVehicleCarsAndPositions()` returns per-car bogie positions, which can be copied into immutable primitive snapshots for spatial checks.
+- The runtime consist ID and each car's resource-pack ID are distinct identities and must remain distinct in the addon model.
+- The consist's `reversed` state must be considered when selecting the leading car. A fixed array index is not always the leading car in the current travel direction.
+
+## Recommended server-authoritative hook
+
+The best source-level hook is a Mixin at the tail of `Vehicle.simulate(...)`:
+
+1. The method is called for each vehicle during `Siding.simulateTrain(...)`.
+2. The same base simulation method is also called by the client-side vehicle extension. The `Vehicle` class has a private final `isClientside` flag, so the Mixin must shadow/check it and immediately skip client-side instances.
+3. After the method returns, copy only immutable data: dimension identity, runtime vehicle ID, on-route/reversed/moving flags, head vector, and ordered car resource IDs (plus optional per-car bogie vectors).
+4. Publish that snapshot to a concurrent hand-off. Do not access Minecraft `World`, block entities, or mutable world state from the TSC simulation thread.
+5. Drain snapshots/events on the logical Minecraft server thread, where transponder block entities and world state can safely be read.
+6. If the TSC simulation is threaded, the Mixin runs on the TSC executor. If threaded simulation is disabled, MTR calls `Main.manualTick()` from its server-tick callback and the hook runs on that caller thread. The implementation must support both modes without assuming a fixed thread.
+
+This is preferable to iterating `Siding.vehicles` reflectively: the vehicle simulation method is a per-instance lifecycle point and does not require reading the private set.
+
+## Vehicle control dispatch
+
+`VehicleExtraData.setPowerLevel(int)`, `setSpeedTarget(double)`, and `setStoppingPoint(double)` are protected in the inspected source. Vehicle control therefore needs a narrowly scoped Mixin invoker/accessor rather than reflection or direct access from the common module.
+
+All changes to TSC vehicle state must be marshalled through the owning `Simulator.run(...)` queue. Do not mutate a `Vehicle` or its `VehicleExtraData` from the Minecraft server thread when TSC threaded simulation is enabled.
+
+The remaining design detail is how to obtain the owning `Simulator` safely. TSC `Main.simulators` and MTR `Init.main` are private. Candidates are an accessor to the vehicle's inherited `data` reference (after confirming the exact superclass field in the resolved jar), or a small registry populated/cleared by Mixin hooks on `Simulator` construction and shutdown. Prefer the former if the exact jar permits a stable accessor.
+
+## Compatibility blocker: Java bytecode
+
+The TSC source snapshot `f2970740` still declares version `0.0.1`, but its Gradle build uses a Java 21 toolchain. The inspected MTR build helper selects Java 17 for Minecraft 1.20.1. This is a compatibility warning: if the actual resolved TSC 0.0.1 jar was built from that source configuration, Java 17 cannot load its Java 21 bytecode.
+
+The exact Modrinth 1.20.1 jar and the exact resolved TSC 0.0.1 jar still need to be inspected for:
+- SHA-256 and manifest/dependency metadata;
+- TSC class-file major version (Java 17 = 61; Java 21 = 65);
+- presence of the API signatures listed above.
+
+Do not claim Java 17 runtime compatibility or implement the production adapter until this check is complete. If the target TSC jar is class-file version 65, the project must either raise its runtime baseline to Java 21 or use a compatible MTR/TSC artifact; it must not silently package a Java 21 dependency into a Java 17 mod.
+
+## Decision
+
+Proceed with a prototype Mixin design around server-side `Vehicle.simulate(...)`, but keep it behind the Fabric/MTR-version adapter. First perform exact binary verification against Modrinth `5cxaj3g8` and its resolved TSC dependency. No public `Siding.iterateVehicles` assumption, client-side sensor event, or direct cross-thread vehicle mutation is acceptable.
