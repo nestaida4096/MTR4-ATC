@@ -145,9 +145,13 @@ public final class AtcConfigurationNetworking {
                             dev.nestaida.mtr4atc.common.SignalAspect.PROCEED, new dev.nestaida.mtr4atc.common.SignalValue(2))));
         } catch (RuntimeException exception) {
             if (old != null) {
-                try { RouteConfigStore.upsert(old, routeId); } catch (IOException rollback) { exception.addSuppressed(rollback); }
+                try {
+                    RouteConfigStore.upsert(old, routeId);
+                    if (old.isEnabled()) configureFromConfig(player, old);
+                } catch (Exception rollback) { exception.addSuppressed(rollback); }
             } else {
                 try { RouteConfigStore.delete(dimension, routeId); } catch (IOException rollback) { exception.addSuppressed(rollback); }
+                try { VehicleSnapshotBridge.removeRoute(dimension, routeId); } catch (RuntimeException rollback) { exception.addSuppressed(rollback); }
             }
             throw new IOException("The route could not be activated; the previous configuration was restored where possible.", exception);
         }
