@@ -23,7 +23,7 @@ public final class UiRenderer {
     private void renderNode(DrawContext g,TextRenderer font,UiNode node,Map<UiNode,UiRect> bounds,
                             double mx,double my,UiNode focused,UiRect inheritedClip){
         UiRect r=bounds.get(node);if(r==null||!node.visible())return;
-        if(r.getWidth()>0&&r.height()>0)switch(node.kind()){
+        if(r.width()>0&&r.height()>0)switch(node.kind()){
             case PANEL,SCROLL -> fill(g,r,theme.panelBackground());
             case BUTTON -> {fill(g,r,!node.enabled()?0xFF292D33:r.contains(mx,my)?theme.buttonHover():theme.buttonBackground());
                 centered(g,font,node.text(),r,node.enabled()?theme.text():theme.disabledText());}
@@ -62,13 +62,13 @@ public final class UiRenderer {
     private void renderTextField(DrawContext g,TextRenderer font,UiNode node,UiRect r,boolean focused,UiRect inheritedClip){
         g.fill(r.x(),r.y(),r.right(),r.bottom(),node.enabled()?theme.fieldBackground():0xFF292D33);
         g.fill(r.x(),r.y(),r.right(),r.y()+1,focused?theme.accent():theme.fieldBorder());
-        UiRect textClip=intersect(inheritedClip,new UiRect(r.x()+3,r.y()+2,Math.max(0,r.getWidth()-6),Math.max(0,r.height()-4)));
+        UiRect textClip=intersect(inheritedClip,new UiRect(r.x()+3,r.y()+2,Math.max(0,r.width()-6),Math.max(0,r.height()-4)));
         g.enableScissor(textClip.x(),textClip.y(),textClip.right(),textClip.bottom());
         String value=node.text();
         if(value.isEmpty()){int y=r.y()+Math.max(2,(r.height()-9)/2);g.drawText(font,node.placeholder(),r.x()+5,y,0xFF858D98,true);
             if(focused)g.fill(r.x()+5,y-1,r.x()+6,y+9,theme.text());}
         else if(node.multiline())renderMultiline(g,font,node,r,focused);
-        else {int start=Math.min(node.horizontalScroll(),node.cursor()),available=Math.max(1,r.getWidth()-12);
+        else {int start=Math.min(node.horizontalScroll(),node.cursor()),available=Math.max(1,r.width()-12);
             while(start<node.cursor()&&font.getWidth(value.substring(start,node.cursor()))>available)start=value.offsetByCodePoints(start,1);
             while(start>0){int prev=value.offsetByCodePoints(start,-1);if(font.getWidth(value.substring(prev,node.cursor()))>available)break;start=prev;}
             node.horizontalScroll(start);String visible=value.substring(start);int y=r.y()+Math.max(2,(r.height()-9)/2),x=r.x()+5;
@@ -80,7 +80,7 @@ public final class UiRenderer {
         g.disableScissor();
     }
     private void renderMultiline(DrawContext g,TextRenderer font,UiNode node,UiRect r,boolean focused){
-        List<UiTextLayout.Line> lines=UiTextLayout.wrap(node.text(),Math.max(1,r.getWidth()-12),font::getWidth);
+        List<UiTextLayout.Line> lines=UiTextLayout.wrap(node.text(),Math.max(1,r.width()-12),font::getWidth);
         int lineHeight=10,visible=Math.max(1,(r.height()-4)/lineHeight),cursorLine=UiTextLayout.visualLineForIndex(lines,node.cursor());
         int first=Math.max(0,Math.min(node.verticalScroll(),Math.max(0,lines.size()-visible)));
         if(cursorLine<first)first=cursorLine;else if(cursorLine>=first+visible)first=cursorLine-visible+1;node.verticalScroll(first);
@@ -93,5 +93,5 @@ public final class UiRenderer {
     }
     private UiRect intersect(UiRect a,UiRect b){if(a==null)return b;int x=Math.max(a.x(),b.x()),y=Math.max(a.y(),b.y()),right=Math.min(a.right(),b.right()),bottom=Math.min(a.bottom(),b.bottom());return new UiRect(x,y,Math.max(0,right-x),Math.max(0,bottom-y));}
     private void fill(DrawContext g,UiRect r,int color){g.fill(r.x(),r.y(),r.right(),r.bottom(),color);}
-    private void centered(DrawContext g,TextRenderer f,String s,UiRect r,int color){int x=r.x()+Math.max(4,(r.getWidth()-f.getWidth(s))/2);g.drawText(f,s,x,r.y()+Math.max(0,(r.height()-9)/2),color,true);}
+    private void centered(DrawContext g,TextRenderer f,String s,UiRect r,int color){int x=r.x()+Math.max(4,(r.width()-f.getWidth(s))/2);g.drawText(f,s,x,r.y()+Math.max(0,(r.height()-9)/2),color,true);}
 }
