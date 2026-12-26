@@ -1,0 +1,94 @@
+package dev.nestaida.mtr4atc.fabric.client;
+
+import dev.nestaida.mtr4atc.fabric.Mtr4AtcFabric;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.Identifier;
+import net.minecraft.network.PacketByteBuf;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
+/** Client transport only; all authoritative validation and persistence run on the server. */
+public final class AtcClientNetworking {
+    private static final Identifier REQUEST = Mtr4AtcFabric.id("config_request");
+    private static final Identifier RESPONSE = Mtr4AtcFabric.id("config_response");
+    private static Consumer<Snapshot> listener = ignored -> {};
+    private AtcClientNetworking() {}
+
+    public static void listen(Consumer<Snapshot> callback) { listener = callback == null ? ignored -> {} : callback; }
+
+    public static void register() {
+        ClientPlayNetworking.registerGlobalReceiver(RESPONSE, (client, handler, buf, responseSender) -> {
+            Snapshot snapshot = readSnapshot(buf);
+            client.execute(() -> listener.accept(snapshot));
+        });
+    }
+
+    public static void refresh() {
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeVarInt(0);
+        ClientPlayNetworking.send(REQUEST, buf);
+    }
+
+    public static void save(String oldRouteId, BlockPos transponder, List<BlockPos> sections,
+                            BlockPos protectedSection, BlockPos nextSection, List<String> conflicts) {
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeVarInt(1);
+        buf.writeString(oldRouteId == null ? "" : oldRouteId, 128);
+        buf.writeBlockPos(transponder);
+        buf.writeVarInt(sections.size());
+        sections.forEach(buf::writeBlockPos);
+        buf.writeBlockPos(protectedSection);
+        buf.writeBoolean(nextSection != null);
+        if (nextSection != null) buf.writeBlockPos(nextSection);
+        buf.writeVarInt(conflicts.size());
+        conflicts.forEach(value -> buf.writeString(value, 128));
+        ClientPlayNetworking.send(REQUEST, buf);
+    }
+
+    public static void delete(String routeId) {
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeVarInt(2);
+        buf.writeString(routeId, 128);
+        ClientPlayNetworking.send(REQUEST, buf);
+    }
+
+    private static Snapshot readSnapshot(PacketByteBuf buf) {
+        String status = buf.readString(512);
+        int sectionCount = bounded(buf.readVarInt(), 0, 4096);
+        List<Marker> sections = new ArrayList<>();
+        for (int i = 0; i < sectionCount; i++) sections.add(new Marker(buf.readString(128), buf.readBlockPos()));
+        int transponderCount = bounded(buf.readVarInt(), 0, 4096);
+        List<Transponder> transponders = new ArrayList<>();
+        for (int i = 0; i < transponderCount; i++)
+            transponders.add(new Transponder(buf.readString(128), buf.readBlockPos(), buf.readInt()));
+        int routeCount = bounded(buf.readVarInt(), 0, 256);
+        List<Route> routes = new ArrayList<>();
+        for (int i = 0; i < routeCount; i++) {
+            String id = buf.readString(128), transponder = buf.readString(128), protectedSection = buf.readString(128);
+            String next = buf.readBoolean() ? buf.readString(128) : null;
+            int count = bounded(buf.readVarInt(), 1, 128);
+            List<String> routeSections = new ArrayList<>();
+            for (int j = 0; j < count; j++) routeSections.add(buf.readString(128));
+            int conflictCount = bounded(buf.readVarInt(), 0, 128);
+            List<String> conflicts = new ArrayList<>();
+            for (int j = 0; j < conflictCount; j++) conflicts.add(buf.readString(128));
+            routes.add(new Route(id, transponder, protectedSection, next, routeSections, conflicts));
+        }
+        return new Snapshot(status, sections, transponders, routes);
+    }
+
+    private static int bounded(int value, int min, int max) {
+        if (value < min || value > max) throw new IllegalArgumentException("Invalid ATC GUI response size");
+        return value;
+    }
+
+    public record Marker(String sectionId, BlockPos pos) {}
+    public record Transponder(String id, BlockPos pos, int fallback) {}
+    public record Route(String id, String transponderId, String protectedSection, String nextSection,
+                        List<String> sections, List<String> conflicts) {}
+    public record Snapshot(String status, List<Marker> sections, List<Transponder> transponders, List<Route> routes) {}
+}
