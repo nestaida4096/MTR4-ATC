@@ -255,6 +255,11 @@ public final class AtcConfigurationNetworking {
         for (RouteConfigStore.RouteConfig route : routes) {
             out.writeString(route.routeId, 128);
             out.writeBoolean(route.isEnabled());
+            java.util.Set<String> loadedSectionIds = sections.stream().map(section -> section.sectionId().value()).collect(java.util.stream.Collectors.toSet());
+            boolean ready = route.isEnabled() && transponders.stream().anyMatch(value -> value.transponderId().equals(route.transponderId))
+                    && loadedSectionIds.containsAll(route.sections) && loadedSectionIds.contains(route.protectedSection)
+                    && (route.nextSection == null || loadedSectionIds.contains(route.nextSection));
+            out.writeBoolean(ready);
             out.writeString(route.transponderId, 128);
             out.writeString(route.protectedSection, 128);
             out.writeBoolean(route.nextSection != null);
