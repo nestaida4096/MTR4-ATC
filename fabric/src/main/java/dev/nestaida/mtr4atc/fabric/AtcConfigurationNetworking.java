@@ -220,6 +220,7 @@ public final class AtcConfigurationNetworking {
         try { plan = RailGraphSectionPlanner.plan(graph, selected); }
         catch (IllegalArgumentException exception) { throw new IOException(exception.getMessage(), exception); }
         RailGraphSectionStore.save(plan);
+        dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.invalidate(dimension);
     }
 
     private static void groupSectionMarkers(ServerPlayerEntity player, String dimension, List<BlockPos> positions) throws IOException {
