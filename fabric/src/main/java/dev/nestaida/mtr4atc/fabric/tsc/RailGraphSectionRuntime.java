@@ -59,16 +59,18 @@ public final class RailGraphSectionRuntime {
                 String routeId = routeId(stored.sectionId, anchor.transponderId);
                 BlockSectionId nextSection = nextSection(graph, stored, anchor, sectionByEdge);
                 String routeSignature = nextSection == null ? "-" : nextSection.value();
+                boolean defaultConfigured = routes.isConfigured(routeId);
                 String previousSignature = ROUTE_SIGNATURES.get(routeId);
-                if (routes.isConfigured(routeId) && previousSignature != null
-                        && !previousSignature.equals(routeSignature)) {
+                if (defaultConfigured && previousSignature != null && !previousSignature.equals(routeSignature)) {
                     if (routes.isActive(routeId)) {
                         interlocking.setAvailable(sectionId, false);
                         continue;
                     }
                     routes.unregister(routeId);
+                    defaultConfigured = false;
                 }
-                if (!routes.isConfigured(routeId)) {
+                boolean customBinding = !defaultConfigured && routes.isTransponderConfigured(anchor.transponderId);
+                if (!defaultConfigured && !customBinding) {
                     try {
                         routes.register(anchor.transponderId,
                                 new GroundRoute(routeId, Set.of(sectionId), Set.of()),
@@ -83,7 +85,7 @@ public final class RailGraphSectionRuntime {
                                 anchor.transponderId, exception.getMessage());
                         continue;
                     }
-                } else {
+                } else if (defaultConfigured) {
                     ROUTE_SIGNATURES.putIfAbsent(routeId, routeSignature);
                 }
                 double radius = 0.8;
@@ -94,6 +96,22 @@ public final class RailGraphSectionRuntime {
             }
         }
         return List.copyOf(virtualTransponders);
+    }
+
+    public static void prepareCustomRoute(String dimension, String transponderId, GroundRouteSignalRuntime routes) {
+        CachedStore store = loadStore(dimension);
+        for (RailGraphSectionStore.Section section : store.sections) {
+            if (section.entryAnchors == null) continue;
+            for (RailGraphSectionStore.EntryAnchor anchor : section.entryAnchors) {
+                if (!transponderId.equals(anchor.transponderId)) continue;
+                String routeId = routeId(section.sectionId, transponderId);
+                if (routes.isActive(routeId))
+                    throw new IllegalArgumentException("The automatic graph route currently holds a reservation.");
+                if (routes.isConfigured(routeId)) routes.unregister(routeId);
+                ROUTE_SIGNATURES.remove(routeId);
+                return;
+            }
+        }
     }
 
     public static Set<String> availableSectionIds(String dimension) {
