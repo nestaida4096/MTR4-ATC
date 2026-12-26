@@ -129,6 +129,8 @@ public final class AtcConfigurationNetworking {
                     throw new IOException("This route currently holds a reservation. Wait until it is released before deleting it.");
                 if (!RouteConfigStore.delete(dimension, oldRouteId)) throw new IOException("Route was not deleted.");
                 VehicleSnapshotBridge.removeRoute(dimension, oldRouteId);
+                dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime
+                        .setCustomRouteOverride(dimension, existing.transponderId, false);
                 sendSnapshot(player, "Route deleted.");
                 return;
             }
@@ -215,7 +217,15 @@ public final class AtcConfigurationNetworking {
                 try { RouteConfigStore.delete(dimension, routeId); } catch (IOException rollback) { exception.addSuppressed(rollback); }
                 try { VehicleSnapshotBridge.removeRoute(dimension, routeId); } catch (RuntimeException rollback) { exception.addSuppressed(rollback); }
             }
+            if (old == null || !old.transponderId.equals(transponderId)) {
+                dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime
+                        .setCustomRouteOverride(dimension, transponderId, false);
+            }
             throw new IOException("The route could not be activated; the previous configuration was restored where possible.", exception);
+        }
+        if (old != null && !old.transponderId.equals(transponderId)) {
+            dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime
+                    .setCustomRouteOverride(dimension, old.transponderId, false);
         }
     }
 
@@ -277,6 +287,8 @@ public final class AtcConfigurationNetworking {
         changed.enabled = enabled;
         if (!enabled) {
             VehicleSnapshotBridge.removeRoute(dimension, routeId);
+            dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime
+                    .setCustomRouteOverride(dimension, old.transponderId, true);
             try {
                 RouteConfigStore.upsert(changed, routeId);
             } catch (IOException exception) {
