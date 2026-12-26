@@ -7,6 +7,15 @@ base { archivesName = project.archives_base_name }
 loom {
     mixin { defaultRefmapName = 'mtr4_atc.refmap.json' }
     splitEnvironmentSourceSets()
+    runs {
+        server {
+            server()
+            name = "MTR4-ATC dedicated-server Mixin smoke test"
+            runDir = "run/server"
+            vmArg "-Dmixin.debug.verbose=true"
+            vmArg "-Dmixin.debug.export=true"
+        }
+    }
     mods {
         mtr4_atc {
             sourceSet sourceSets.main
@@ -23,6 +32,7 @@ dependencies {
     implementation project(':common')
     include project(':common')
     modCompileOnly "maven.modrinth:XKPAmI6u:${project.mtr_modrinth_version}"
+    modRuntimeOnly "maven.modrinth:XKPAmI6u:${project.mtr_modrinth_version}"
     modImplementation 'net.fabricmc:sponge-mixin:0.15.4+mixin.0.8.7'
     annotationProcessor 'net.fabricmc:sponge-mixin:0.15.4+mixin.0.8.7'
 }
