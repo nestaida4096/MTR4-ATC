@@ -47,7 +47,7 @@ You do not need to type IDs or coordinates into commands.
 3. Press `O` in the world to open the ATC management screen.
 4. The GUI lists markers currently loaded in the active dimension.
 
-Each marker receives a persistent internal ID automatically when placed. Operators do not enter IDs or coordinates. One section marker represents one logical section. Markers in unloaded chunks disappear from the available list and their sections fail safe as unavailable. The mod never force-loads chunks.
+Each marker receives a persistent internal ID automatically when placed. Operators do not enter IDs or coordinates. To combine multiple markers into one logical section, select them in the GUI and choose **Group sections**; the server generates the shared section ID. For safety, remove or edit routes that reference the old sections before grouping. Markers in unloaded chunks disappear from the available list and their sections fail safe as unavailable. The mod never force-loads chunks.
 
 To obtain the blocks:
 
