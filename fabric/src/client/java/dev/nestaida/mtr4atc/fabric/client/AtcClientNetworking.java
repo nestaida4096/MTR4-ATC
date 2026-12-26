@@ -53,17 +53,17 @@ public final class AtcClientNetworking {
         ClientPlayNetworking.send(REQUEST, buf);
     }
 
-    public static void save(String oldRouteId, BlockPos transponder, List<BlockPos> sections,
-                            BlockPos protectedSection, BlockPos nextSection, List<String> conflicts) {
+    public static void save(String oldRouteId, String transponderId, List<String> sections,
+                            String protectedSection, String nextSection, List<String> conflicts) {
         PacketByteBuf buf = PacketByteBufs.create();
         buf.writeVarInt(1);
         buf.writeString(oldRouteId == null ? "" : oldRouteId, 128);
-        buf.writeBlockPos(transponder);
+        buf.writeString(transponderId, 128);
         buf.writeVarInt(sections.size());
-        sections.forEach(buf::writeBlockPos);
-        buf.writeBlockPos(protectedSection);
+        sections.forEach(value -> buf.writeString(value, 128));
+        buf.writeString(protectedSection, 128);
         buf.writeBoolean(nextSection != null);
-        if (nextSection != null) buf.writeBlockPos(nextSection);
+        if (nextSection != null) buf.writeString(nextSection, 128);
         buf.writeVarInt(conflicts.size());
         conflicts.forEach(value -> buf.writeString(value, 128));
         ClientPlayNetworking.send(REQUEST, buf);
@@ -96,11 +96,12 @@ public final class AtcClientNetworking {
         String status = buf.readString(512);
         int sectionCount = bounded(buf.readVarInt(), 0, 4096);
         List<Marker> sections = new ArrayList<>();
-        for (int i = 0; i < sectionCount; i++) sections.add(new Marker(buf.readString(128), buf.readBlockPos()));
+        for (int i = 0; i < sectionCount; i++)
+            sections.add(new Marker(buf.readString(128), buf.readBlockPos(), buf.readBoolean()));
         int transponderCount = bounded(buf.readVarInt(), 0, 4096);
         List<Transponder> transponders = new ArrayList<>();
         for (int i = 0; i < transponderCount; i++)
-            transponders.add(new Transponder(buf.readString(128), buf.readBlockPos(), buf.readInt()));
+            transponders.add(new Transponder(buf.readString(128), buf.readBlockPos(), buf.readInt(), buf.readBoolean()));
         int routeCount = bounded(buf.readVarInt(), 0, 256);
         List<Route> routes = new ArrayList<>();
         for (int i = 0; i < routeCount; i++) {
@@ -146,8 +147,8 @@ public final class AtcClientNetworking {
         return value;
     }
 
-    public record Marker(String sectionId, BlockPos pos) {}
-    public record Transponder(String id, BlockPos pos, int fallback) {}
+    public record Marker(String sectionId, BlockPos pos, boolean graph) {}
+    public record Transponder(String id, BlockPos pos, int fallback, boolean virtual) {}
     public record Route(String id, boolean enabled, boolean ready, String transponderId, String protectedSection, String nextSection,
                         List<String> sections, List<String> conflicts) {}
     public record MapPoint(double x, double z) {}
