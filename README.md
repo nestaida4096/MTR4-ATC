@@ -27,14 +27,24 @@ The intended operating model resembles the block-occupancy and signal-control ar
 
 ## Server script layout (proposed)
 
-Scripts live under the server's config/mtr4-atc/scripts/ directory and are selected by the MTR resource vehicle ID. A namespaced ID such as example:series_a_cab maps to:
+Scripts live under the server's config/mtr4-atc/scripts/ directory. An addon-owned manifest maps the exact vehicle ID loaded by MTR's resource pack to a server-side script path:
+
+~~~json
+{
+  "vehicles": {
+    "cst_sp1900_cab_1": "scripts/sp1900_cab.js",
+    "cst_sp1900_trailer": "scripts/sp1900_trailer.js"
+  }
+}
+~~~
 
 ~~~text
 config/
   mtr4-atc/
+    vehicles.json
     scripts/
-      example/
-        series_a_cab.js
+      sp1900_cab.js
+      sp1900_trailer.js
 ~~~
 
 The resource pack remains responsible for declaring the vehicle ID. The server owns the executable script. The exact script API and reload semantics will be versioned and documented before it is treated as stable.
