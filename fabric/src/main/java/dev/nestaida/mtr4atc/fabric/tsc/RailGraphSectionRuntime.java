@@ -72,7 +72,11 @@ public final class RailGraphSectionRuntime {
             BlockSectionId sectionId = geometry.sectionId();
             for (RailGraphSectionStore.EntryAnchor anchor : stored.entryAnchors) {
                 RailNodeId node = new RailNodeId(anchor.x, anchor.y, anchor.z);
-                if (!graph.nodes().contains(node)) continue;
+                if (!graph.nodes().contains(node) || anchor.externalConnections != 1) continue;
+                Set<RailEdgeId> selectedEdges = new HashSet<>();
+                for (String value : stored.edges) selectedEdges.add(RailEdgeId.parse(value));
+                Vec3 approach = externalApproachPoint(graph, selectedEdges, node);
+                if (approach == null) continue;
                 String routeId = routeId(stored.sectionId, anchor.transponderId);
                 if (!routes.isConfigured(routeId)) {
                     try {
@@ -89,15 +93,52 @@ public final class RailGraphSectionRuntime {
                         continue;
                     }
                 }
-                Vec3 center = node.center();
-                double radius = anchor.externalConnections > 1 ? 1.25 : 0.9;
+                double radius = 0.8;
                 virtualTransponders.add(new TransponderVolume(dimension, anchor.transponderId,
-                        center.x() - radius, center.y() - radius, center.z() - radius,
-                        center.x() + radius, center.y() + radius, center.z() + radius,
+                        approach.x() - radius, approach.y() - radius, approach.z() - radius,
+                        approach.x() + radius, approach.y() + radius, approach.z() + radius,
                         new SignalValue(0)));
             }
         }
         return List.copyOf(virtualTransponders);
+    }
+
+    private static Vec3 externalApproachPoint(RailGraphSnapshot graph, Set<RailEdgeId> selected, RailNodeId boundary) {
+        List<RailGraphEdge> external = graph.connectedEdges(boundary).stream()
+                .filter(id -> !selected.contains(id))
+                .map(id -> graph.edge(id).orElse(null))
+                .filter(Objects::nonNull)
+                .toList();
+        if (external.size() != 1) return null;
+        RailGraphEdge edge = external.get(0);
+        List<Vec3> points = new ArrayList<>(edge.geometry());
+        if (points.size() < 2) return null;
+        if (!edge.first().equals(boundary)) Collections.reverse(points);
+        double length = 0;
+        for (int i = 1; i < points.size(); i++) {
+            Vec3 a = points.get(i - 1), b = points.get(i);
+            length += Math.sqrt(distanceSquared(a, b));
+        }
+        if (length < 0.25) return null;
+        double target = Math.min(4.0, length * 0.75);
+        double traversed = 0;
+        for (int i = 1; i < points.size(); i++) {
+            Vec3 a = points.get(i - 1), b = points.get(i);
+            double segment = Math.sqrt(distanceSquared(a, b));
+            if (traversed + segment >= target) {
+                double t = (target - traversed) / segment;
+                return new Vec3(a.x() + (b.x() - a.x()) * t,
+                        a.y() + (b.y() - a.y()) * t,
+                        a.z() + (b.z() - a.z()) * t);
+            }
+            traversed += segment;
+        }
+        return points.get(points.size() - 1);
+    }
+
+    private static double distanceSquared(Vec3 a, Vec3 b) {
+        double dx = a.x() - b.x(), dy = a.y() - b.y(), dz = a.z() - b.z();
+        return dx * dx + dy * dy + dz * dz;
     }
 
     private static String routeId(String sectionId, String transponderId) {
