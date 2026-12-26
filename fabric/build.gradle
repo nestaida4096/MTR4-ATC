@@ -5,6 +5,7 @@ plugins {
 base { archivesName = project.archives_base_name }
 
 loom {
+    mixin { defaultRefmapName = 'mtr4_atc.refmap.json' }
     splitEnvironmentSourceSets()
     mods {
         mtr4_atc {
@@ -22,6 +23,8 @@ dependencies {
     implementation project(':common')
     include project(':common')
     modCompileOnly "maven.modrinth:XKPAmI6u:${project.mtr_modrinth_version}"
+    modImplementation 'net.fabricmc:sponge-mixin:0.13.4+mixin.0.8.7'
+    annotationProcessor 'net.fabricmc:sponge-mixin:0.13.4+mixin.0.8.7'
 }
 
 processResources {
@@ -82,7 +85,8 @@ tasks.register('inspectMtrBinary') {
             'org/mtr/core/data/Siding.class',
             'org/mtr/core/data/Vehicle.class',
             'org/mtr/core/data/VehicleExtraData.class',
-            'org/mtr/core/data/VehicleCar.class'
+            'org/mtr/core/data/VehicleCar.class',
+            'org/mtr/core/tool/Vector.class'
         ]
         def classVersions = [:]
         def missing = []
@@ -127,7 +131,8 @@ tasks.register('inspectMtrBinary') {
             'org.mtr.core.data.Siding',
             'org.mtr.core.data.Vehicle',
             'org.mtr.core.data.VehicleExtraData',
-            'org.mtr.core.data.VehicleCar'
+            'org.mtr.core.data.VehicleCar',
+            'org.mtr.core.tool.Vector'
         ].each { className ->
             println "===== JAVAP ${className} ====="
             project.exec {
