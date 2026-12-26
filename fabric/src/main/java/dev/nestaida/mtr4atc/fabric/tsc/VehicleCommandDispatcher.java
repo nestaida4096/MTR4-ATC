@@ -1,6 +1,7 @@
 package dev.nestaida.mtr4atc.fabric.tsc;
 
 import dev.nestaida.mtr4atc.common.VehicleCommandMailbox;
+import dev.nestaida.mtr4atc.fabric.VehicleScriptRuntime;
 import org.mtr.core.data.Vehicle;
 import org.mtr.core.simulation.Simulator;
 
