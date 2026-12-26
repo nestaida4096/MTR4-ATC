@@ -25,7 +25,10 @@ public final class GroundSignalController {
         }
         if (nextSection != null) {
             GroundBlockSection nextState = interlocking.get(nextSection);
-            if (nextState.state() != BlockSectionState.CLEAR) {
+            if (nextState.state() == BlockSectionState.OUT_OF_SERVICE) {
+                return outputs.select(SignalAspect.STOP, true, protectedState);
+            }
+            if (nextState.state() == BlockSectionState.OCCUPIED || nextState.state() == BlockSectionState.RESERVED) {
                 return outputs.select(SignalAspect.CAUTION, true, protectedState);
             }
         }

@@ -62,7 +62,11 @@ public final class VehicleCommandDispatcher {
     }
 
     public static void expireTargets(long nowNanos) {
-        TARGETS.entrySet().removeIf(entry -> nowNanos - entry.getValue().lastSeenNanos > TARGET_TTL_NANOS);
+        TARGETS.entrySet().removeIf(entry -> {
+            if (nowNanos - entry.getValue().lastSeenNanos <= TARGET_TTL_NANOS) return false;
+            MAILBOX.remove(entry.getKey().dimension(), entry.getKey().consistId());
+            return true;
+        });
     }
 
     public static int trackedTargets() { return TARGETS.size(); }

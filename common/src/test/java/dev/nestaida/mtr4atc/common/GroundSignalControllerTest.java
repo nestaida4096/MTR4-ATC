@@ -38,4 +38,20 @@ class GroundSignalControllerTest {
         interlocking.setOutOfService(section, true);
         assertEquals(0, controller.output(section, null, true, true).value());
     }
+
+    @Test
+    void outOfServiceLookaheadProducesStopNotCaution() {
+        GroundInterlocking interlocking = new GroundInterlocking();
+        BlockSectionId protectedSection = new BlockSectionId("P");
+        BlockSectionId nextSection = new BlockSectionId("N");
+        interlocking.register(protectedSection);
+        interlocking.register(nextSection);
+        interlocking.setOutOfService(nextSection, true);
+        SignalOutputTable table = new SignalOutputTable(Map.of(
+                SignalAspect.STOP, new SignalValue(-10),
+                SignalAspect.CAUTION, new SignalValue(20),
+                SignalAspect.PROCEED, new SignalValue(30)));
+        GroundSignalController controller = new GroundSignalController(interlocking, table);
+        assertEquals(-10, controller.output(protectedSection, nextSection, true, true).value());
+    }
 }

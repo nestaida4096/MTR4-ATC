@@ -54,6 +54,15 @@ class VehicleCommandMailboxTest {
     }
 
     @Test
+    void removeClearsUnconsumedCommandForDepartedConsist() {
+        var mailbox = new VehicleCommandMailbox(2);
+        mailbox.publish("minecraft:overworld", 9, 1, 123);
+        mailbox.remove("minecraft:overworld", 9);
+        assertNull(mailbox.consume("minecraft:overworld", 9));
+        assertEquals(0, mailbox.pendingCount());
+    }
+
+    @Test
     void rejectsInvalidCapacityAndDimension() {
         assertThrows(IllegalArgumentException.class, () -> new VehicleCommandMailbox(0));
         var mailbox = new VehicleCommandMailbox(1);
