@@ -294,6 +294,10 @@ public final class AtcManagementScreen extends UiEngineScreen {
             component("status").setText("進路に含める区間マーカーを1つ以上選択してください。");
             return;
         }
+        if (selectedSections.size() > 128) {
+            component("status").setText("1つの進路に選択できるマーカーは最大128個です。");
+            return;
+        }
         BlockPos protectedPos = sectionPositions.get(protectedIndex);
         if (!selectedSectionIds.contains(protectedIds.get(protectedIndex))) {
             component("status").setText("保護区間を進路区間にも含めてください。");
@@ -310,6 +314,10 @@ public final class AtcManagementScreen extends UiEngineScreen {
             UiNode check = component("conflict-check-" + i);
             if (check != null && check.checked()) selectedConflicts.add(conflictIds.get(i));
         }
+        if (selectedConflicts.size() > 128) {
+            component("status").setText("競合進路は最大128個まで選択できます。");
+            return;
+        }
         pendingNewSave = editingRouteId.isEmpty();
         component("status").setText("サーバーで検証・保存しています...");
         AtcClientNetworking.save(editingRouteId, transponderPositions.get(transponderIndex),
@@ -321,6 +329,10 @@ public final class AtcManagementScreen extends UiEngineScreen {
         for (int i = 0; i < markerPositions.size(); i++) {
             UiNode check = component("marker-check-" + i);
             if (check != null && check.checked()) selected.add(markerPositions.get(i));
+        }
+        if (selected.size() > 128) {
+            component("status").setText("一度に統合できる区間マーカーは最大128個です。");
+            return;
         }
         if (selected.size() < 2) {
             component("status").setText("統合する区間マーカーを2個以上選択してください。");
