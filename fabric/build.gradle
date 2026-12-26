@@ -21,7 +21,7 @@ dependencies {
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
     implementation project(':common')
     include project(':common')
-    modCompileOnly "maven.modrinth:minecraft-transit-railway:${project.mtr_modrinth_version}"
+    modCompileOnly "maven.modrinth:XKPAmI6u:${project.mtr_modrinth_version}"
 }
 
 processResources {
