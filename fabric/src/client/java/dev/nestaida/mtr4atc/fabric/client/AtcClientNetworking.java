@@ -56,7 +56,7 @@ public final class AtcClientNetworking {
         ClientPlayNetworking.send(REQUEST, buf);
     }
 
-    private static Snapshot readSnapshot(PacketByteBuf buf) {
+    public static void setEnabled(String routeId, boolean enabled) {\n        PacketByteBuf buf = PacketByteBufs.create();\n        buf.writeVarInt(3);\n        buf.writeString(routeId, 128);\n        buf.writeBoolean(enabled);\n        ClientPlayNetworking.send(REQUEST, buf);\n    }\n\n    private static Snapshot readSnapshot(PacketByteBuf buf) {
         String status = buf.readString(512);
         int sectionCount = bounded(buf.readVarInt(), 0, 4096);
         List<Marker> sections = new ArrayList<>();
@@ -68,7 +68,7 @@ public final class AtcClientNetworking {
         int routeCount = bounded(buf.readVarInt(), 0, 256);
         List<Route> routes = new ArrayList<>();
         for (int i = 0; i < routeCount; i++) {
-            String id = buf.readString(128), transponder = buf.readString(128), protectedSection = buf.readString(128);
+            String id = buf.readString(128);\n            boolean enabled = buf.readBoolean();\n            String transponder = buf.readString(128), protectedSection = buf.readString(128);
             String next = buf.readBoolean() ? buf.readString(128) : null;
             int count = bounded(buf.readVarInt(), 1, 128);
             List<String> routeSections = new ArrayList<>();
@@ -76,7 +76,7 @@ public final class AtcClientNetworking {
             int conflictCount = bounded(buf.readVarInt(), 0, 128);
             List<String> conflicts = new ArrayList<>();
             for (int j = 0; j < conflictCount; j++) conflicts.add(buf.readString(128));
-            routes.add(new Route(id, transponder, protectedSection, next, routeSections, conflicts));
+            routes.add(new Route(id, enabled, transponder, protectedSection, next, routeSections, conflicts));
         }
         return new Snapshot(status, sections, transponders, routes);
     }
@@ -88,7 +88,7 @@ public final class AtcClientNetworking {
 
     public record Marker(String sectionId, BlockPos pos) {}
     public record Transponder(String id, BlockPos pos, int fallback) {}
-    public record Route(String id, String transponderId, String protectedSection, String nextSection,
+    public record Route(String id, boolean enabled, String transponderId, String protectedSection, String nextSection,
                         List<String> sections, List<String> conflicts) {}
     public record Snapshot(String status, List<Marker> sections, List<Transponder> transponders, List<Route> routes) {}
 }
