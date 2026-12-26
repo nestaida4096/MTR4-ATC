@@ -9,6 +9,7 @@ import dev.nestaida.mtr4atc.common.RailGraphSectionPlanner;
 import dev.nestaida.mtr4atc.common.RailGraphSnapshot;
 import dev.nestaida.mtr4atc.common.SectionVolume;
 import dev.nestaida.mtr4atc.common.TransponderVolume;
+import dev.nestaida.mtr4atc.common.Vec3;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.PacketByteBuf;
@@ -365,8 +366,14 @@ public final class AtcConfigurationNetworking {
             out.writeVarInt(visibleEdges.size());
             for (RailGraphEdge edge : visibleEdges) {
                 out.writeString(edge.id().value(), 256);
-                out.writeLong(edge.first().x()); out.writeLong(edge.first().y()); out.writeLong(edge.first().z());
-                out.writeLong(edge.second().x()); out.writeLong(edge.second().y()); out.writeLong(edge.second().z());
+                int sampleCount = Math.min(8, edge.geometry().size());
+                out.writeVarInt(sampleCount);
+                for (int i = 0; i < sampleCount; i++) {
+                    int index = sampleCount == 1 ? 0 : (int) Math.round((double) i * (edge.geometry().size() - 1) / (sampleCount - 1));
+                    Vec3 point = edge.geometry().get(index);
+                    out.writeDouble(point.x());
+                    out.writeDouble(point.z());
+                }
             }
         } else {
             out.writeString(TscRailGraphBridge.status(dimension), 512);
