@@ -392,14 +392,18 @@ public final class AtcConfigurationNetworking {
         }
         PacketByteBuf out = PacketByteBufs.create();
         out.writeString(status, 512);
-        out.writeVarInt(sectionPositions.size());
-        for (Map.Entry<String, BlockPos> section : sectionPositions.entrySet()) {
+        List<Map.Entry<String, BlockPos>> sentSections = sectionPositions.entrySet().stream().limit(4096).toList();
+        List<TransponderEntry> sentTransponders = transponderEntries.values().stream().limit(4096).toList();
+        java.util.Set<String> sentSectionIds = sentSections.stream().map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet());
+        java.util.Set<String> sentTransponderIds = sentTransponders.stream().map(TransponderEntry::id).collect(java.util.stream.Collectors.toSet());
+        out.writeVarInt(sentSections.size());
+        for (Map.Entry<String, BlockPos> section : sentSections) {
             out.writeString(section.getKey(), 128);
             out.writeBlockPos(section.getValue());
             out.writeBoolean(graphSectionPositions.containsKey(section.getKey()));
         }
-        out.writeVarInt(transponderEntries.size());
-        for (TransponderEntry transponder : transponderEntries.values()) {
+        out.writeVarInt(sentTransponders.size());
+        for (TransponderEntry transponder : sentTransponders) {
             out.writeString(transponder.id(), 128);
             out.writeBlockPos(transponder.pos());
             out.writeInt(transponder.fallback());
@@ -409,11 +413,10 @@ public final class AtcConfigurationNetworking {
         for (RouteConfigStore.RouteConfig route : routes) {
             out.writeString(route.routeId, 128);
             out.writeBoolean(route.isEnabled());
-            java.util.Set<String> loadedSectionIds = sectionPositions.keySet();
             boolean ready = route.isEnabled() && VehicleSnapshotBridge.isRouteConfigured(dimension, route.routeId)
-                    && transponderEntries.containsKey(route.transponderId)
-                    && loadedSectionIds.containsAll(route.sections) && loadedSectionIds.contains(route.protectedSection)
-                    && (route.nextSection == null || loadedSectionIds.contains(route.nextSection));
+                    && sentTransponderIds.contains(route.transponderId)
+                    && sentSectionIds.containsAll(route.sections) && sentSectionIds.contains(route.protectedSection)
+                    && (route.nextSection == null || sentSectionIds.contains(route.nextSection));
             out.writeBoolean(ready);
             out.writeString(route.transponderId, 128);
             out.writeString(route.protectedSection, 128);
