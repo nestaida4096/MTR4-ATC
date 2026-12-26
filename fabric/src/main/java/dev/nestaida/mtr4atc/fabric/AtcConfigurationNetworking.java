@@ -348,8 +348,29 @@ public final class AtcConfigurationNetworking {
     private static void sendSnapshot(ServerPlayerEntity player, String status,
                                      double pageCenterX, double pageCenterZ, double pageRadius) {
         String dimension = player.getServerWorld().getRegistryKey().getValue().toString();
-        List<SectionVolume> sections = TrackSectionRegistry.volumes(dimension).stream().limit(4096).toList();
-        List<TransponderVolume> transponders = TransponderRegistry.volumes(dimension).stream().limit(4096).toList();
+        List<SectionVolume> blockSections = TrackSectionRegistry.volumes(dimension).stream().limit(4096).toList();
+        Map<String, BlockPos> sectionPositions = new java.util.LinkedHashMap<>();
+        for (SectionVolume section : blockSections) {
+            sectionPositions.putIfAbsent(section.sectionId().value(),
+                    new BlockPos((int) section.minX(), (int) section.minY(), (int) section.minZ()));
+        }
+        Map<String, Vec3> graphSectionPositions =
+                dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.graphSectionPositions(dimension);
+        graphSectionPositions.forEach((id, point) -> sectionPositions.putIfAbsent(id,
+                new BlockPos((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z()))));
+
+        Map<String, TransponderEntry> transponderEntries = new java.util.LinkedHashMap<>();
+        for (TransponderVolume transponder : TransponderRegistry.volumes(dimension).stream().limit(4096).toList()) {
+            transponderEntries.putIfAbsent(transponder.transponderId(), new TransponderEntry(
+                    transponder.transponderId(),
+                    new BlockPos((int) transponder.minX(), (int) transponder.minY(), (int) transponder.minZ()),
+                    transponder.output().value(), false));
+        }
+        dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.virtualTransponderPositions(dimension)
+                .forEach((id, point) -> transponderEntries.putIfAbsent(id, new TransponderEntry(id,
+                        new BlockPos((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z())),
+                        0, true)));
+
         List<RouteConfigStore.RouteConfig> routes;
         try {
             routes = RouteConfigStore.load().stream().filter(route -> route.dimension.equals(dimension)).limit(256).toList();
@@ -359,23 +380,26 @@ public final class AtcConfigurationNetworking {
         }
         PacketByteBuf out = PacketByteBufs.create();
         out.writeString(status, 512);
-        out.writeVarInt(sections.size());
-        for (SectionVolume section : sections) {
-            out.writeString(section.sectionId().value(), 128);
-            out.writeBlockPos(new BlockPos((int) section.minX(), (int) section.minY(), (int) section.minZ()));
+        out.writeVarInt(sectionPositions.size());
+        for (Map.Entry<String, BlockPos> section : sectionPositions.entrySet()) {
+            out.writeString(section.getKey(), 128);
+            out.writeBlockPos(section.getValue());
+            out.writeBoolean(graphSectionPositions.containsKey(section.getKey()));
         }
-        out.writeVarInt(transponders.size());
-        for (TransponderVolume transponder : transponders) {
-            out.writeString(transponder.transponderId(), 128);
-            out.writeBlockPos(new BlockPos((int) transponder.minX(), (int) transponder.minY(), (int) transponder.minZ()));
-            out.writeInt(transponder.output().value());
+        out.writeVarInt(transponderEntries.size());
+        for (TransponderEntry transponder : transponderEntries.values()) {
+            out.writeString(transponder.id(), 128);
+            out.writeBlockPos(transponder.pos());
+            out.writeInt(transponder.fallback());
+            out.writeBoolean(transponder.virtual());
         }
         out.writeVarInt(routes.size());
         for (RouteConfigStore.RouteConfig route : routes) {
             out.writeString(route.routeId, 128);
             out.writeBoolean(route.isEnabled());
-            java.util.Set<String> loadedSectionIds = sections.stream().map(section -> section.sectionId().value()).collect(java.util.stream.Collectors.toSet());
-            boolean ready = route.isEnabled() && VehicleSnapshotBridge.isRouteConfigured(dimension, route.routeId) && transponders.stream().anyMatch(value -> value.transponderId().equals(route.transponderId))
+            java.util.Set<String> loadedSectionIds = sectionPositions.keySet();
+            boolean ready = route.isEnabled() && VehicleSnapshotBridge.isRouteConfigured(dimension, route.routeId)
+                    && transponderEntries.containsKey(route.transponderId)
                     && loadedSectionIds.containsAll(route.sections) && loadedSectionIds.contains(route.protectedSection)
                     && (route.nextSection == null || loadedSectionIds.contains(route.nextSection));
             out.writeBoolean(ready);
@@ -432,6 +456,8 @@ public final class AtcConfigurationNetworking {
         }
         return best;
     }
+
+    private record TransponderEntry(String id, BlockPos pos, int fallback, boolean virtual) {}
 
     private static String safeMessage(Exception exception) {
         String message = exception.getMessage();
