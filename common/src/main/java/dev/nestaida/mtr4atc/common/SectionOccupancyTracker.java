@@ -13,9 +13,9 @@ public final class SectionOccupancyTracker {
   if(!snapshot.onRoute()) byVehicle.remove(key);
   else {
    List<Vec3> points=snapshot.footprintPoints().isEmpty()?List.of(new Vec3(snapshot.headX(),snapshot.headY(),snapshot.headZ())):snapshot.footprintPoints();
-   for(SectionVolume v:loaded) if(v.dimension().equals(snapshot.dimension())){
-    if(points.stream().anyMatch(v::contains)) next.add(v.sectionId()); else next.remove(v.sectionId());
-   }
+   Set<BlockSectionId> occupiedHere=new HashSet<>();
+   for(SectionVolume v:loaded) if(v.dimension().equals(snapshot.dimension())&&points.stream().anyMatch(v::contains)) occupiedHere.add(v.sectionId());
+   next.removeAll(loadedIds); next.addAll(occupiedHere);
    if(next.isEmpty()) byVehicle.remove(key); else byVehicle.put(key,next);
   }
   Set<BlockSectionId> changed=new HashSet<>(previous); changed.addAll(next); changed.retainAll(loadedIds);

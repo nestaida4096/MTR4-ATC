@@ -32,9 +32,9 @@ public final class GroundInterlocking {
         GroundBlockSection current = require(id);
         if (current.state() == BlockSectionState.OUT_OF_SERVICE) return;
         if (occupied) {
-            sections.put(id, new GroundBlockSection(id, BlockSectionState.OCCUPIED, null));
-        } else if (current.state() == BlockSectionState.OCCUPIED) {
-            sections.put(id, new GroundBlockSection(id, BlockSectionState.CLEAR, null));
+            sections.put(id, new GroundBlockSection(id, current.state() == BlockSectionState.RESERVED ? BlockSectionState.RESERVED : BlockSectionState.OCCUPIED, current.reservationOwner(), true));
+        } else if (current.occupied()) {
+            sections.put(id, new GroundBlockSection(id, current.state() == BlockSectionState.RESERVED ? BlockSectionState.RESERVED : BlockSectionState.CLEAR, current.reservationOwner(), false));
         }
     }
 
@@ -70,7 +70,7 @@ public final class GroundInterlocking {
     public synchronized void release(UUID vehicleInstanceId) {
         sections.replaceAll((id, section) ->
                 section.state() == BlockSectionState.RESERVED && vehicleInstanceId.equals(section.reservationOwner())
-                        ? new GroundBlockSection(id, BlockSectionState.CLEAR, null) : section);
+                        ? new GroundBlockSection(id, section.occupied() ? BlockSectionState.OCCUPIED : BlockSectionState.CLEAR, null, section.occupied()) : section);
         activeRoutes.entrySet().removeIf(entry -> vehicleInstanceId.equals(entry.getValue()));
     }
 
@@ -83,7 +83,7 @@ public final class GroundInterlocking {
     public synchronized void setOutOfService(BlockSectionId id, boolean disabled) {
         GroundBlockSection current = require(id);
         if (disabled) {
-            if (current.state() == BlockSectionState.OCCUPIED || current.state() == BlockSectionState.RESERVED) {
+            if (current.occupied() || current.state() == BlockSectionState.RESERVED) {
                 throw new IllegalStateException("Cannot disable occupied or reserved section: " + id.value());
             }
             sections.put(id, new GroundBlockSection(id, BlockSectionState.OUT_OF_SERVICE, null));
@@ -95,7 +95,7 @@ public final class GroundInterlocking {
     private boolean canReserveSections(Collection<BlockSectionId> ids, UUID owner) {
         for (BlockSectionId id : ids) {
             GroundBlockSection section = require(id);
-            if (section.state() == BlockSectionState.OUT_OF_SERVICE || section.state() == BlockSectionState.OCCUPIED) return false;
+            if (section.state() == BlockSectionState.OUT_OF_SERVICE || section.occupied()) return false;
             if (section.state() == BlockSectionState.RESERVED && !owner.equals(section.reservationOwner())) return false;
         }
         return true;

@@ -16,6 +16,16 @@ class SectionOccupancyTrackerTest {
   t.update(snapshot(1,false),List.of(volume()),i); assertEquals(BlockSectionState.OCCUPIED,i.get(id).state());
   t.update(snapshot(2,false),List.of(volume()),i); assertEquals(BlockSectionState.CLEAR,i.get(id).state());
  }
+ @Test void multipleMarkersWithSameSectionIdAreCombined(){
+  GroundInterlocking i=new GroundInterlocking(); BlockSectionId id=new BlockSectionId("A"); i.register(id); SectionOccupancyTracker t=new SectionOccupancyTracker();
+  SectionVolume first=volume(); SectionVolume second=new SectionVolume("minecraft:overworld",id,20,0,0,30,2,2);
+  t.update(snapshot(1,true,new Vec3(2,1,1),new Vec3(25,1,1)),List.of(first,second),i);
+  assertEquals(BlockSectionState.OCCUPIED,i.get(id).state());
+  t.update(snapshot(1,true,new Vec3(25,1,1)),List.of(first,second),i);
+  assertEquals(BlockSectionState.OCCUPIED,i.get(id).state());
+  t.update(snapshot(1,true,new Vec3(40,1,1)),List.of(first,second),i);
+  assertEquals(BlockSectionState.CLEAR,i.get(id).state());
+ }
  @Test void unloadedVolumeDoesNotClearPotentialOccupancy(){
   GroundInterlocking i=new GroundInterlocking(); BlockSectionId id=new BlockSectionId("A"); i.register(id); SectionOccupancyTracker t=new SectionOccupancyTracker();
   t.update(snapshot(1,true,new Vec3(1,1,1)),List.of(volume()),i); t.update(snapshot(1,true,new Vec3(20,1,1)),List.of(),i);
