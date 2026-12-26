@@ -2,9 +2,9 @@ package dev.nestaida.mtr4atc.fabric.client;
 
 import dev.nestaida.mtr4atc.fabric.Mtr4AtcFabric;
 import dev.nestaida.mtr4atc.fabric.client.ui.engine.UiEngineScreen;
-import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
+import net.minecraft.client.MinecraftClient;
 
 /** Entry screen for all operator-facing ATC configuration. */
 public final class AtcManagementScreen extends UiEngineScreen {
@@ -15,7 +15,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
     @Override
     protected void onUiReady() {
         bindClick("close", () -> {
-            if (minecraft != null) minecraft.setScreen(null);
+            MinecraftClient.getInstance().setScreen(null);
         });
     }
 
