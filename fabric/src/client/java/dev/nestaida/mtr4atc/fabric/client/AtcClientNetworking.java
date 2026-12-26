@@ -56,7 +56,15 @@ public final class AtcClientNetworking {
         ClientPlayNetworking.send(REQUEST, buf);
     }
 
-    public static void setEnabled(String routeId, boolean enabled) {\n        PacketByteBuf buf = PacketByteBufs.create();\n        buf.writeVarInt(3);\n        buf.writeString(routeId, 128);\n        buf.writeBoolean(enabled);\n        ClientPlayNetworking.send(REQUEST, buf);\n    }\n\n    private static Snapshot readSnapshot(PacketByteBuf buf) {
+    public static void setEnabled(String routeId, boolean enabled) {
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeVarInt(3);
+        buf.writeString(routeId, 128);
+        buf.writeBoolean(enabled);
+        ClientPlayNetworking.send(REQUEST, buf);
+    }
+
+    private static Snapshot readSnapshot(PacketByteBuf buf) {
         String status = buf.readString(512);
         int sectionCount = bounded(buf.readVarInt(), 0, 4096);
         List<Marker> sections = new ArrayList<>();
@@ -68,7 +76,9 @@ public final class AtcClientNetworking {
         int routeCount = bounded(buf.readVarInt(), 0, 256);
         List<Route> routes = new ArrayList<>();
         for (int i = 0; i < routeCount; i++) {
-            String id = buf.readString(128);\n            boolean enabled = buf.readBoolean();\n            String transponder = buf.readString(128), protectedSection = buf.readString(128);
+            String id = buf.readString(128);
+            boolean enabled = buf.readBoolean();
+            String transponder = buf.readString(128), protectedSection = buf.readString(128);
             String next = buf.readBoolean() ? buf.readString(128) : null;
             int count = bounded(buf.readVarInt(), 1, 128);
             List<String> routeSections = new ArrayList<>();
