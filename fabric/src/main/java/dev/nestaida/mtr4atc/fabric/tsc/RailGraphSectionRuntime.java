@@ -212,6 +212,11 @@ public final class RailGraphSectionRuntime {
         }
     }
 
+    public static void invalidate(String dimension) {
+        STORES.remove(dimension);
+        GEOMETRIES.remove(dimension);
+    }
+
     public static void clear() { STORES.clear(); GEOMETRIES.clear(); KNOWN_SECTION_IDS.clear(); ROUTE_SIGNATURES.clear(); }
 
     private record CachedStore(long loadedAtNanos, List<RailGraphSectionStore.Section> sections) {}
