@@ -22,7 +22,7 @@ class GroundRouteTest {
 
         assertTrue(interlocking.reserveRoute("north", train1));
         assertFalse(interlocking.reserveRoute("south", train2));
-        assertTrue(interlocking.reserveRoute("south", train1));
+        assertFalse(interlocking.reserveRoute("south", train1));
         interlocking.release(train1);
         assertTrue(interlocking.reserveRoute("south", train2));
     }
