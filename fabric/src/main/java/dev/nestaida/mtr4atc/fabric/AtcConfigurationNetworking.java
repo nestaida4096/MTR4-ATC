@@ -366,7 +366,7 @@ public final class AtcConfigurationNetworking {
             out.writeVarInt(visibleEdges.size());
             for (RailGraphEdge edge : visibleEdges) {
                 out.writeString(edge.id().value(), 256);
-                int sampleCount = Math.min(8, edge.geometry().size());
+                int sampleCount = Math.min(6, edge.geometry().size());
                 out.writeVarInt(sampleCount);
                 for (int i = 0; i < sampleCount; i++) {
                     int index = sampleCount == 1 ? 0 : (int) Math.round((double) i * (edge.geometry().size() - 1) / (sampleCount - 1));
