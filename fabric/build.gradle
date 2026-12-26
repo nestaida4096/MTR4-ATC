@@ -88,6 +88,9 @@ tasks.register('inspectMtrBinary') {
             'org/mtr/core/data/Vehicle.class',
             'org/mtr/core/data/VehicleExtraData.class',
             'org/mtr/core/data/VehicleCar.class',
+            'org/mtr/core/data/Data.class',
+            'org/mtr/core/generated/data/VehicleSchema.class',
+            'org/mtr/core/generated/data/VehicleExtraDataSchema.class',
             'org/mtr/core/tool/Vector.class'
         ]
         def classVersions = [:]
@@ -134,6 +137,9 @@ tasks.register('inspectMtrBinary') {
             'org.mtr.core.data.Vehicle',
             'org.mtr.core.data.VehicleExtraData',
             'org.mtr.core.data.VehicleCar',
+            'org.mtr.core.data.Data',
+            'org.mtr.core.generated.data.VehicleSchema',
+            'org.mtr.core.generated.data.VehicleExtraDataSchema',
             'org.mtr.core.tool.Vector'
         ].each { className ->
             println "===== JAVAP ${className} ====="
