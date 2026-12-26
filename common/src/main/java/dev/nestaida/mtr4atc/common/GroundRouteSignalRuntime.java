@@ -13,7 +13,7 @@ public final class GroundRouteSignalRuntime {
   interlocking.get(protectedSection);if(nextSection!=null)interlocking.get(nextSection);interlocking.registerRoute(route);
   Plan plan=new Plan(transponderId,route,protectedSection,nextSection,new GroundSignalController(interlocking,outputs));byTransponder.put(transponderId,plan);byRoute.put(route.id(),plan);
  }
- /** Null means no configured route; callers may then use the transponder's fixed fallback value. */
+ public synchronized void unregister(String routeId){Plan p=byRoute.get(routeId);if(p==null)return;interlocking.unregisterRoute(routeId);byRoute.remove(routeId);byTransponder.remove(p.transponderId);enteredRoutes.values().forEach(ids->ids.remove(routeId));enteredRoutes.values().removeIf(Set::isEmpty);}\n /** Null means no configured route; callers may then use the transponder's fixed fallback value. */
  public synchronized Integer crossing(String transponderId,String dimension,long consistId){Plan p=byTransponder.get(transponderId);if(p==null)return null;boolean reserved=interlocking.reserveRoute(p.route.id(),owner(dimension,consistId));return p.controller.output(p.protectedSection,p.nextSection,true,reserved).value();}
  /** Release only after the consist has occupied the route and its full footprint has left it. */
  public synchronized void onSnapshot(String dimension,long consistId,Set<BlockSectionId> occupiedSections){
