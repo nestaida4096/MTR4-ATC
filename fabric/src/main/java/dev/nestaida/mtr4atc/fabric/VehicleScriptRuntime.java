@@ -24,7 +24,7 @@ public final class VehicleScriptRuntime {
   } catch(Exception e){SCRIPTS.clear();FAILURES.increment();Mtr4AtcFabric.LOGGER.error("Vehicle script load failed; scripts disabled",e);}
  }
  public static boolean execute(Vehicle vehicle,String vehicleId,int signal){VehicleSignalScript s; synchronized(VehicleScriptRuntime.class){s=SCRIPTS.get(vehicleId);} if(s==null){MISSING.increment();return false;} VehicleControlAction a=s.actionFor(signal); if(a==null){MISSING.increment();return false;}
-  try{VehicleExtraDataInvoker inv=(VehicleExtraDataInvoker)vehicle.vehicleExtraData; if(a.powerLevel()!=null){int max=Math.max(0,Vehicle.MAX_POWER_LEVEL); inv.mtr4atc$setPowerLevel(Math.max(-max,Math.min(max,a.powerLevel())));} if(a.speedTarget()!=null)inv.mtr4atc$setSpeedTarget(a.speedTarget()); EXECUTED.increment();return true;}
+  try{VehicleExtraDataInvoker inv=(VehicleExtraDataInvoker)vehicle.vehicleExtraData; if(a.powerLevel()!=null){int max=Math.max(0,Vehicle.MAX_POWER_LEVEL); inv.mtr4atc$setPowerLevel(Math.max(0,Math.min(max,a.powerLevel())));} if(a.speedTarget()!=null)inv.mtr4atc$setSpeedTarget(a.speedTarget()); EXECUTED.increment();return true;}
   catch(RuntimeException e){FAILURES.increment();Mtr4AtcFabric.LOGGER.error("Vehicle script action failed: vehicleId={} consistId={} signal={}",vehicleId,vehicle.getId(),signal,e);return false;}
  }
  public static long executedCount(){return EXECUTED.sum();} public static long missingCount(){return MISSING.sum();} public static long failureCount(){return FAILURES.sum();}

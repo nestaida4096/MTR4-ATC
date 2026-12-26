@@ -24,17 +24,19 @@ public final class VehicleCommandDispatcher {
         if (!TARGETS.containsKey(key) && TARGETS.size() >= MAX_TARGETS) return;
         TARGETS.compute(key, (ignored, current) -> {
             if (current != null && current.vehicle == vehicle && current.simulator == simulator) {
+                current.leadingVehicleId = leadingVehicleId(vehicle);
                 current.lastSeenNanos = System.nanoTime();
                 return current;
             }
-            String leadingVehicleId = null;
-            var cars = vehicle.vehicleExtraData.immutableVehicleCars;
-            if (!cars.isEmpty()) {
-                int leadingIndex = vehicle.getReversed() ? cars.size() - 1 : 0;
-                leadingVehicleId = cars.get(leadingIndex).getVehicleId();
-            }
-            return new Target(vehicle, simulator, leadingVehicleId, System.nanoTime());
+            return new Target(vehicle, simulator, leadingVehicleId(vehicle), System.nanoTime());
         });
+    }
+
+    private static String leadingVehicleId(Vehicle vehicle) {
+        var cars = vehicle.vehicleExtraData.immutableVehicleCars;
+        if (cars.isEmpty()) return null;
+        int leadingIndex = vehicle.getReversed() ? cars.size() - 1 : 0;
+        return cars.get(leadingIndex).getVehicleId();
     }
 
     /** Remove both the live handle and any not-yet-consumed command on route exit. */
@@ -92,7 +94,7 @@ public final class VehicleCommandDispatcher {
     private static final class Target {
         private final Vehicle vehicle;
         private final Simulator simulator;
-        private final String leadingVehicleId;
+        private volatile String leadingVehicleId;
         private volatile long lastSeenNanos;
 
         private Target(Vehicle vehicle, Simulator simulator, String leadingVehicleId, long lastSeenNanos) {
