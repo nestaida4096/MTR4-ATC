@@ -141,7 +141,13 @@ public final class AtcManagementScreen extends UiEngineScreen {
         snapshot.sections().stream()
                 .sorted(Comparator.comparingInt((AtcClientNetworking.Marker m) -> m.pos().getX())
                         .thenComparingInt(m -> m.pos().getY()).thenComparingInt(m -> m.pos().getZ()))
-                .forEach(marker -> { markerSectionIds.add(marker.sectionId()); markerPositions.add(marker.pos()); uniqueSections.putIfAbsent(marker.sectionId(), marker); });
+                .forEach(marker -> {
+                    uniqueSections.putIfAbsent(marker.sectionId(), marker);
+                    if (!marker.graph()) {
+                        markerSectionIds.add(marker.sectionId());
+                        markerPositions.add(marker.pos());
+                    }
+                });
         for (AtcClientNetworking.Marker marker : uniqueSections.values()) {
             sectionIds.add(marker.sectionId());
             sectionPositions.add(marker.pos());
@@ -158,7 +164,8 @@ public final class AtcManagementScreen extends UiEngineScreen {
 
         setOptions("route-select", snapshot.routes().stream().map(route -> routeLabel(route)).toList(), -1);
         setOptions("transponder-select", snapshot.transponders().stream()
-                .map(marker -> "地上子 " + marker.pos().toShortString()).toList(), transponderIds.isEmpty() ? -1 : 0);
+                .map(marker -> (marker.virtual() ? "仮想地上子 " : "地上子 ") + marker.pos().toShortString())
+                .toList(), transponderIds.isEmpty() ? -1 : 0);
         setOptions("protected-select", sectionIds.stream().map(this::sectionLabel).toList(), sectionIds.isEmpty() ? -1 : 0);
         List<String> nextLabels = new ArrayList<>();
         nextLabels.add("設定しない");
@@ -195,12 +202,29 @@ public final class AtcManagementScreen extends UiEngineScreen {
         list.add(node(UiNode.Kind.LABEL, "sections-heading", "進路に含める区間（複数選択可）",
                 UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 16));
         if (sectionIds.isEmpty()) {
-            list.add(node(UiNode.Kind.LABEL, "sections-empty", "このディメンションにロード済み区間がありません。",
+            list.add(node(UiNode.Kind.LABEL, "sections-empty", "このディメンションに利用可能な区間がありません。",
+                    UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 16));
+        } else {
+            for (int i = 0; i < sectionIds.size(); i++) {
+                String id = sectionIds.get(i);
+                UiNode check = node(UiNode.Kind.CHECKBOX, "section-check-" + i,
+                        sectionLabel(id), UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 18);
+                check.tooltip((snapshot.sections().stream().anyMatch(marker -> marker.sectionId().equals(id) && marker.graph())
+                        ? "TSCレールグラフ閉塞" : "物理区間マーカー") + " / 内部ID: " + id);
+                check.onClick(() -> relayout());
+                list.add(check);
+            }
+        }
+        list.add(node(UiNode.Kind.SEPARATOR, "marker-separator", "", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 1));
+        list.add(node(UiNode.Kind.LABEL, "markers-heading", "物理区間マーカーの統合",
+                UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 16));
+        if (markerPositions.isEmpty()) {
+            list.add(node(UiNode.Kind.LABEL, "markers-empty", "統合可能な物理マーカーはありません。",
                     UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 16));
         } else {
             for (int i = 0; i < markerPositions.size(); i++) {
                 UiNode check = node(UiNode.Kind.CHECKBOX, "marker-check-" + i,
-                        "区間マーカー " + (i + 1) + " — " + markerPositions.get(i).toShortString(),
+                        "マーカー " + (i + 1) + " — " + markerPositions.get(i).toShortString(),
                         UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 18);
                 check.tooltip("内部区間ID: " + markerSectionIds.get(i));
                 check.onClick(() -> relayout());
@@ -236,9 +260,9 @@ public final class AtcManagementScreen extends UiEngineScreen {
         setSelected("transponder-select", transponderIds.indexOf(route.transponderId()));
         setSelected("protected-select", protectedIds.indexOf(route.protectedSection()));
         setSelected("next-select", route.nextSection() == null ? 0 : nextIds.indexOf(route.nextSection()) + 1);
-        for (int i = 0; i < markerSectionIds.size(); i++) {
-            UiNode check = component("marker-check-" + i);
-            if (check != null) check.checked(route.sections().contains(markerSectionIds.get(i)));
+        for (int i = 0; i < sectionIds.size(); i++) {
+            UiNode check = component("section-check-" + i);
+            if (check != null) check.checked(route.sections().contains(sectionIds.get(i)));
         }
         for (int i = 0; i < conflictIds.size(); i++) {
             UiNode check = component("conflict-check-" + i);
@@ -276,36 +300,32 @@ public final class AtcManagementScreen extends UiEngineScreen {
         int transponderIndex = component("transponder-select").selectedIndex();
         int protectedIndex = component("protected-select").selectedIndex();
         int nextIndex = component("next-select").selectedIndex();
-        if (transponderIndex < 0 || transponderIndex >= transponderPositions.size()
-                || protectedIndex < 0 || protectedIndex >= sectionPositions.size()) {
+        if (transponderIndex < 0 || transponderIndex >= transponderIds.size()
+                || protectedIndex < 0 || protectedIndex >= protectedIds.size()) {
             component("status").setText("地上子と保護区間を選択してください。");
             return;
         }
-        List<BlockPos> selectedSections = new ArrayList<>();
         List<String> selectedSectionIds = new ArrayList<>();
-        for (int i = 0; i < markerPositions.size(); i++) {
-            UiNode check = component("marker-check-" + i);
-            if (check != null && check.checked()) {
-                selectedSections.add(markerPositions.get(i));
-                selectedSectionIds.add(markerSectionIds.get(i));
-            }
+        for (int i = 0; i < sectionIds.size(); i++) {
+            UiNode check = component("section-check-" + i);
+            if (check != null && check.checked()) selectedSectionIds.add(sectionIds.get(i));
         }
-        if (selectedSections.isEmpty()) {
-            component("status").setText("進路に含める区間マーカーを1つ以上選択してください。");
+        if (selectedSectionIds.isEmpty()) {
+            component("status").setText("進路に含める区間を1つ以上選択してください。");
             return;
         }
-        if (selectedSections.size() > 128) {
-            component("status").setText("1つの進路に選択できるマーカーは最大128個です。");
+        if (selectedSectionIds.size() > 128) {
+            component("status").setText("1つの進路に選択できる区間は最大128個です。");
             return;
         }
-        BlockPos protectedPos = sectionPositions.get(protectedIndex);
-        if (!selectedSectionIds.contains(protectedIds.get(protectedIndex))) {
+        String protectedSection = protectedIds.get(protectedIndex);
+        if (!selectedSectionIds.contains(protectedSection)) {
             component("status").setText("保護区間を進路区間にも含めてください。");
             return;
         }
-        BlockPos nextPos = nextIndex <= 0 || nextIndex > sectionPositions.size()
-                ? null : sectionPositions.get(nextIndex - 1);
-        if (nextPos != null && selectedSectionIds.contains(nextIds.get(nextIndex - 1))) {
+        String nextSection = nextIndex <= 0 || nextIndex > nextIds.size()
+                ? null : nextIds.get(nextIndex - 1);
+        if (nextSection != null && selectedSectionIds.contains(nextSection)) {
             component("status").setText("前方区間は進路区間の外から選択してください。");
             return;
         }
@@ -320,8 +340,8 @@ public final class AtcManagementScreen extends UiEngineScreen {
         }
         pendingNewSave = editingRouteId.isEmpty();
         component("status").setText("サーバーで検証・保存しています...");
-        AtcClientNetworking.save(editingRouteId, transponderPositions.get(transponderIndex),
-                selectedSections, protectedPos, nextPos, selectedConflicts);
+        AtcClientNetworking.save(editingRouteId, transponderIds.get(transponderIndex),
+                selectedSectionIds, protectedSection, nextSection, selectedConflicts);
     }
 
     private void groupSelectedMarkers() {
@@ -361,9 +381,9 @@ public final class AtcManagementScreen extends UiEngineScreen {
         AtcClientNetworking.Route source = snapshot.routes().get(index);
         editingRouteId = "";
         rebuildSelectionChecks();
-        for (int i = 0; i < markerSectionIds.size(); i++) {
-            UiNode check = component("marker-check-" + i);
-            if (check != null) check.checked(source.sections().contains(markerSectionIds.get(i)));
+        for (int i = 0; i < sectionIds.size(); i++) {
+            UiNode check = component("section-check-" + i);
+            if (check != null) check.checked(source.sections().contains(sectionIds.get(i)));
         }
         for (int i = 0; i < conflictIds.size(); i++) {
             UiNode check = component("conflict-check-" + i);
