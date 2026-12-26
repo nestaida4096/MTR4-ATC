@@ -98,12 +98,17 @@ public final class VehicleSnapshotBridge {
 
     public static void queueRouteConfigs(List<RouteConfigStore.RouteConfig> configs) {
         PENDING_ROUTES.clear();
-        configs.stream().filter(RouteConfigStore.RouteConfig::isEnabled).forEach(PENDING_ROUTES::add);
+        RailGraphSectionRuntime.clearCustomRouteOverrides();
+        for (RouteConfigStore.RouteConfig config : configs) {
+            RailGraphSectionRuntime.setCustomRouteOverride(config.dimension, config.transponderId, true);
+            if (config.isEnabled()) PENDING_ROUTES.add(config);
+        }
     }
 
     public static void queueRouteConfig(RouteConfigStore.RouteConfig config) {
         PENDING_ROUTES.removeIf(existing -> existing.dimension.equals(config.dimension)
                 && existing.routeId.equals(config.routeId));
+        RailGraphSectionRuntime.setCustomRouteOverride(config.dimension, config.transponderId, true);
         if (config.isEnabled()) PENDING_ROUTES.add(config);
     }
 
@@ -170,6 +175,7 @@ public final class VehicleSnapshotBridge {
         Set<String> graphAvailable = RailGraphSectionRuntime.availableSectionIds(dimension);
         for (BlockSectionId id : ground.knownSections)
             ground.interlocking.setAvailable(id, loaded.contains(id) || graphAvailable.contains(id.value()));
+        RailGraphSectionRuntime.setCustomRouteOverride(dimension, transponderId, true);
         RailGraphSectionRuntime.prepareCustomRoute(dimension, transponderId, ground.routes);
         ground.routes.register(transponderId, new GroundRoute(routeId, routeSections, conflicts),
                 protectedSection, nextSection, outputs);
