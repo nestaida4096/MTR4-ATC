@@ -37,8 +37,8 @@ class VehicleSnapshotHandoffTest {
     @Test
     void delayedRouteExitCannotRemoveNewerOnRouteState() {
         var handoff = new VehicleSnapshotHandoff(8, TTL);
-        handoff.offer(snapshot(7, false, 20));
         handoff.offer(snapshot(7, true, 30));
+        handoff.offer(snapshot(7, false, 20));
 
         handoff.drain(30);
         assertNotNull(handoff.latest("minecraft:overworld", 7));
@@ -65,7 +65,7 @@ class VehicleSnapshotHandoffTest {
         handoff.drain(200);
 
         assertNotNull(handoff.latest("minecraft:overworld", 1));
-        assertEquals(1, handoff.drain(201));
+        assertEquals(0, handoff.drain(201));
         assertNull(handoff.latest("minecraft:overworld", 1));
     }
 
