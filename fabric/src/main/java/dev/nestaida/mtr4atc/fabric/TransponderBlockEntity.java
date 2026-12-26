@@ -8,10 +8,10 @@ import net.minecraft.util.math.BlockPos;
 
 public final class TransponderBlockEntity extends BlockEntity {
     private int signalValue;
-    private String transponderId = "default";
+    private String transponderId;
 
     public TransponderBlockEntity(BlockPos pos, BlockState state) {
-        super(Mtr4AtcFabric.TRANSPONDER_ENTITY, pos, state);
+        super(Mtr4AtcFabric.TRANSPONDER_ENTITY, pos, state);\n        transponderId = "tp-" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16);
     }
 
     public int getSignalValue() { return signalValue; }
