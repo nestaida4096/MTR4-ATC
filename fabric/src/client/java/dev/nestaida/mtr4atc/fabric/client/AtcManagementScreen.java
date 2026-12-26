@@ -52,9 +52,9 @@ public final class AtcManagementScreen extends UiEngineScreen {
         root.add(list);
         UiNode actions = node(UiNode.Kind.ROW, "actions", "", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 22).gap(4);
         actions.add(button("refresh", "更新", 52));
-        actions.add(button("new", "新規", 52));
-        actions.add(button("save", "保存", 52));
-        actions.add(button("delete", "削除", 52));
+        actions.add(button("new", "新規", 48));\n        actions.add(button("duplicate", "複製", 48));
+        actions.add(button("save", "保存", 48));
+        actions.add(button("delete", "削除", 48));\n        actions.add(button("toggle", "停止/有効", 58));\n        actions.add(button("preview", "概要", 48));
         actions.add(node(UiNode.Kind.SPACER, "action-spacer", "", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 1));
         actions.add(button("close", "閉じる", 56));
         root.add(actions);
@@ -80,9 +80,9 @@ public final class AtcManagementScreen extends UiEngineScreen {
     @Override
     protected void onUiReady() {
         bindClick("refresh", AtcClientNetworking::refresh);
-        bindClick("new", this::newRoute);
+        bindClick("new", this::newRoute);\n        bindClick("duplicate", this::duplicateRoute);
         bindClick("save", this::saveRoute);
-        bindClick("delete", this::deleteRoute);
+        bindClick("delete", this::deleteRoute);\n        bindClick("toggle", this::toggleRoute);\n        bindClick("preview", this::previewRoute);
         bindClick("close", () -> MinecraftClient.getInstance().setScreen(null));
         bindClick("route-select", this::loadSelectedRoute);
         AtcClientNetworking.listen(this::onSnapshot);
@@ -152,7 +152,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
     }
 
     private String routeLabel(AtcClientNetworking.Route route) {
-        return "進路 " + (snapshot.routes().indexOf(route) + 1) + " — " + route.sections().size() + "区間";
+        return "進路 " + (snapshot.routes().indexOf(route) + 1) + (route.enabled() ? "（有効）" : "（停止）") + " — " + route.sections().size() + "区間";
     }
 
     private String sectionLabel(String id) {
@@ -295,13 +295,55 @@ public final class AtcManagementScreen extends UiEngineScreen {
                 selectedSections, protectedPos, nextPos, selectedConflicts);
     }
 
-    private void deleteRoute() {
-        if (editingRouteId.isEmpty()) {
-            component("status").setText("削除する進路を選択してください。");
+    private void duplicateRoute() {
+        UiNode select = component("route-select");
+        int index = select.selectedIndex();
+        if (index < 0 || index >= snapshot.routes().size()) {
+            component("status").setText("複製元の進路を選択してください。");
             return;
         }
-        component("status").setText("サーバーで削除可否を検証しています...");
-        AtcClientNetworking.delete(editingRouteId);
+        AtcClientNetworking.Route source = snapshot.routes().get(index);
+        editingRouteId = "";
+        rebuildSelectionChecks();
+        for (int i = 0; i < sectionIds.size(); i++) {
+            UiNode check = component("section-check-" + i);
+            if (check != null) check.checked(source.sections().contains(sectionIds.get(i)));
+        }
+        for (int i = 0; i < conflictIds.size(); i++) {
+            UiNode check = component("conflict-check-" + i);
+            if (check != null) check.checked(source.conflicts().contains(conflictIds.get(i)));
+        }
+        setSelected("route-select", -1);
+        setSelected("transponder-select", -1);
+        setSelected("protected-select", protectedIds.indexOf(source.protectedSection()));
+        setSelected("next-select", source.nextSection() == null ? 0 : nextIds.indexOf(source.nextSection()) + 1);
+        component("status").setText("複製用の下書きです。別の地上子を選択して保存してください。");
+        relayout();
+    }
+
+    private void previewRoute() {
+        int index = component("route-select").selectedIndex();
+        if (index < 0 || index >= snapshot.routes().size()) {
+            component("status").setText("概要を表示する進路を選択してください。");
+            return;
+        }
+        AtcClientNetworking.Route route = snapshot.routes().get(index);
+        component("status").setText((route.enabled() ? "有効" : "停止中")
+                + " / 区間 " + route.sections().size()
+                + " / 保護 " + sectionLabel(route.protectedSection())
+                + " / 前方 " + (route.nextSection() == null ? "なし" : sectionLabel(route.nextSection()))
+                + " / 競合 " + route.conflicts().size());
+    }
+
+    private void toggleRoute() {
+        int index = component("route-select").selectedIndex();
+        if (index < 0 || index >= snapshot.routes().size()) {
+            component("status").setText("状態を変更する進路を選択してください。");
+            return;
+        }
+        AtcClientNetworking.Route route = snapshot.routes().get(index);
+        component("status").setText("サーバーで予約状態を確認しています...");
+        AtcClientNetworking.setEnabled(route.id(), !route.enabled());
     }
 
     @Override
