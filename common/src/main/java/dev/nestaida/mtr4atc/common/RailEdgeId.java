@@ -20,4 +20,10 @@ public record RailEdgeId(RailNodeId first, RailNodeId second) implements Compara
         return c == 0 ? second.compareTo(other.second) : c;
     }
     public static RailEdgeId of(RailNodeId a, RailNodeId b) { return new RailEdgeId(a, b); }
+    public static RailEdgeId parse(String value) {
+        Objects.requireNonNull(value);
+        String[] parts = value.split("\\|", -1);
+        if (parts.length != 2) throw new IllegalArgumentException("Invalid rail edge identity");
+        return new RailEdgeId(RailNodeId.parse(parts[0]), RailNodeId.parse(parts[1]));
+    }
 }

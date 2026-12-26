@@ -7,6 +7,8 @@ import org.mtr.core.simulation.Simulator;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 
 /**
  * Copies TSC's already-loaded, persisted rail graph. This class never accesses Minecraft worlds,
@@ -38,7 +40,7 @@ public final class TscRailGraphBridge {
             }
             edges.sort(Comparator.comparing(edge -> edge.id().value()));
             String signature = signature(edges);
-            if (previous != null && previous.snapshot != null && signature.equals(previous.signature)) {
+            if (previous != null && previous.snapshot != null && signature.equals(previous.signature())) {
                 PUBLISHED.put(simulator.dimension, new Published(previous.snapshot, now, ""));
                 return;
             }
@@ -81,7 +83,16 @@ public final class TscRailGraphBridge {
     private static String signature(List<RailGraphEdge> edges) {
         StringBuilder builder = new StringBuilder(edges.size() * 40);
         for (RailGraphEdge edge : edges) builder.append(edge.id().value()).append(';');
-        return Integer.toHexString(builder.toString().hashCode()) + ":" + edges.size();
+        return digest(builder.toString()) + ":" + edges.size();
+    }
+
+    private static String digest(String value) {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     private record Published(RailGraphSnapshot snapshot, long capturedAtNanos, String error) {
@@ -89,7 +100,7 @@ public final class TscRailGraphBridge {
             if (snapshot == null) return "";
             StringBuilder builder = new StringBuilder(snapshot.edges().size() * 40);
             for (RailGraphEdge edge : snapshot.edges()) builder.append(edge.id().value()).append(';');
-            return Integer.toHexString(builder.toString().hashCode()) + ":" + snapshot.edges().size();
+            return digest(builder.toString()) + ":" + snapshot.edges().size();
         }
     }
 }

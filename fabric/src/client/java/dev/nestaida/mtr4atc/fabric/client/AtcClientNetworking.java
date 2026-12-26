@@ -27,6 +27,17 @@ public final class AtcClientNetworking {
         });
     }
 
+    public static void saveGraphSection(long revision, List<String> edgeIds) {
+        if (edgeIds == null || edgeIds.isEmpty() || edgeIds.size() > 8192) return;
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeVarInt(5);
+        buf.writeString("", 128);
+        buf.writeLong(revision);
+        buf.writeVarInt(edgeIds.size());
+        edgeIds.forEach(value -> buf.writeString(value, 256));
+        ClientPlayNetworking.send(REQUEST, buf);
+    }
+
     public static void refresh() {
         PacketByteBuf buf = PacketByteBufs.create();
         buf.writeVarInt(0);
@@ -97,7 +108,25 @@ public final class AtcClientNetworking {
             for (int j = 0; j < conflictCount; j++) conflicts.add(buf.readString(128));
             routes.add(new Route(id, enabled, ready, transponder, protectedSection, next, routeSections, conflicts));
         }
-        return new Snapshot(status, sections, transponders, routes);
+        boolean graphAvailable = buf.readBoolean();
+        long graphRevision = -1;
+        boolean graphTruncated = false;
+        String graphStatus = "";
+        List<GraphEdge> graphEdges = new ArrayList<>();
+        if (graphAvailable) {
+            graphRevision = buf.readLong();
+            graphTruncated = buf.readBoolean();
+            int graphCount = bounded(buf.readVarInt(), 0, 8192);
+            for (int i = 0; i < graphCount; i++) {
+                String id = buf.readString(256);
+                graphEdges.add(new GraphEdge(id, buf.readLong(), buf.readLong(), buf.readLong(),
+                        buf.readLong(), buf.readLong(), buf.readLong()));
+            }
+        } else {
+            graphStatus = buf.readString(512);
+        }
+        return new Snapshot(status, sections, transponders, routes, graphAvailable, graphRevision,
+                graphTruncated, graphStatus, graphEdges);
     }
 
     private static int bounded(int value, int min, int max) {
@@ -109,5 +138,13 @@ public final class AtcClientNetworking {
     public record Transponder(String id, BlockPos pos, int fallback) {}
     public record Route(String id, boolean enabled, boolean ready, String transponderId, String protectedSection, String nextSection,
                         List<String> sections, List<String> conflicts) {}
-    public record Snapshot(String status, List<Marker> sections, List<Transponder> transponders, List<Route> routes) {}
+    public record GraphEdge(String id, long x1, long y1, long z1, long x2, long y2, long z2) {}
+    public record Snapshot(String status, List<Marker> sections, List<Transponder> transponders, List<Route> routes,
+                           boolean graphAvailable, long graphRevision, boolean graphTruncated,
+                           String graphStatus, List<GraphEdge> graphEdges) {
+        public Snapshot(String status, List<Marker> sections, List<Transponder> transponders, List<Route> routes) {
+            this(status, sections, transponders, routes, false, -1, false,
+                    "Rail graph not requested", List.of());
+        }
+    }
 }

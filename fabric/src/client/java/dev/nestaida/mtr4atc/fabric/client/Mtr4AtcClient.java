@@ -23,7 +23,7 @@ public final class Mtr4AtcClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openManagement.wasPressed()) {
                 if (client.player != null && client.currentScreen == null) {
-                    client.setScreen(new AtcManagementScreen());
+                    client.setScreen(new RailGraphMapScreen());
                 }
             }
         });

@@ -1,6 +1,12 @@
 package dev.nestaida.mtr4atc.fabric;
 
 import dev.nestaida.mtr4atc.fabric.tsc.VehicleSnapshotBridge;
+import dev.nestaida.mtr4atc.fabric.tsc.TscRailGraphBridge;
+import dev.nestaida.mtr4atc.common.RailEdgeId;
+import dev.nestaida.mtr4atc.common.RailGraphEdge;
+import dev.nestaida.mtr4atc.common.RailGraphSectionPlan;
+import dev.nestaida.mtr4atc.common.RailGraphSectionPlanner;
+import dev.nestaida.mtr4atc.common.RailGraphSnapshot;
 import dev.nestaida.mtr4atc.common.SectionVolume;
 import dev.nestaida.mtr4atc.common.TransponderVolume;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
@@ -32,6 +38,12 @@ public final class AtcConfigurationNetworking {
             BlockPos transponder = null, protectedMarker = null, nextMarker = null;
             List<BlockPos> sectionMarkers = new ArrayList<>();
             List<String> conflicts = new ArrayList<>();
+            long graphRevision = -1;
+            if (action == 5) {
+                graphRevision = buf.readLong();
+                int edgeCount = bounded(buf.readVarInt(), 1, 8192, "graph edge count");
+                for (int i = 0; i < edgeCount; i++) conflicts.add(buf.readString(256));
+            }
             if (action == 4) {
                 int markerCount = bounded(buf.readVarInt(), 2, MAX_SELECTIONS, "group marker count");
                 for (int i = 0; i < markerCount; i++) sectionMarkers.add(buf.readBlockPos());
@@ -58,7 +70,7 @@ public final class AtcConfigurationNetworking {
 
     private static void handle(ServerPlayerEntity player, int action, String oldRouteId, boolean enabled,
                                BlockPos transponderPos, List<BlockPos> sectionPositions,
-                               BlockPos protectedPos, BlockPos nextPos, List<String> conflicts) {
+                               BlockPos protectedPos, BlockPos nextPos, List<String> conflicts, long graphRevision) {
         if (!player.hasPermissionLevel(2)) {
             sendSnapshot(player, "Operator permission is required.");
             return;
@@ -169,6 +181,22 @@ public final class AtcConfigurationNetworking {
             }
             throw new IOException("The route could not be activated; the previous configuration was restored where possible.", exception);
         }
+    }
+
+    private static void saveGraphSection(String dimension, long requestedRevision, List<String> selectedEdgeIds) throws IOException {
+        RailGraphSnapshot graph = TscRailGraphBridge.snapshot(dimension)
+                .orElseThrow(() -> new IOException(TscRailGraphBridge.status(dimension)));
+        if (graph.revision() != requestedRevision) throw new IOException("Rail graph changed; refresh and select rails again.");
+        List<RailEdgeId> selected = new ArrayList<>();
+        try {
+            for (String value : selectedEdgeIds) selected.add(RailEdgeId.parse(value));
+        } catch (IllegalArgumentException exception) {
+            throw new IOException("Invalid rail edge selection.", exception);
+        }
+        RailGraphSectionPlan plan;
+        try { plan = RailGraphSectionPlanner.plan(graph, selected); }
+        catch (IllegalArgumentException exception) { throw new IOException(exception.getMessage(), exception); }
+        RailGraphSectionStore.save(plan);
     }
 
     private static void groupSectionMarkers(ServerPlayerEntity player, String dimension, List<BlockPos> positions) throws IOException {
@@ -316,7 +344,35 @@ public final class AtcConfigurationNetworking {
             out.writeVarInt(route.conflicts.size());
             route.conflicts.forEach(id -> out.writeString(id, 128));
         }
+        java.util.Optional<RailGraphSnapshot> graphOptional = TscRailGraphBridge.snapshot(dimension);
+        out.writeBoolean(graphOptional.isPresent());
+        if (graphOptional.isPresent()) {
+            RailGraphSnapshot graph = graphOptional.get();
+            out.writeLong(graph.revision());
+            List<RailGraphEdge> visibleEdges = graph.edges().stream()
+                    .filter(edge -> horizontalDistanceSquared(edge, player.getX(), player.getZ()) <= 4096L * 4096L)
+                    .sorted(java.util.Comparator.comparing(edge -> edge.id().value()))
+                    .limit(8193).toList();
+            boolean truncated = visibleEdges.size() > 8192;
+            if (truncated) visibleEdges = visibleEdges.subList(0, 8192);
+            out.writeBoolean(truncated);
+            out.writeVarInt(visibleEdges.size());
+            for (RailGraphEdge edge : visibleEdges) {
+                out.writeString(edge.id().value(), 256);
+                out.writeLong(edge.first().x()); out.writeLong(edge.first().y()); out.writeLong(edge.first().z());
+                out.writeLong(edge.second().x()); out.writeLong(edge.second().y()); out.writeLong(edge.second().z());
+            }
+        } else {
+            out.writeString(TscRailGraphBridge.status(dimension), 512);
+        }
         ServerPlayNetworking.send(player, RESPONSE, out);
+    }
+
+    private static long horizontalDistanceSquared(RailGraphEdge edge, double x, double z) {
+        double midX = (edge.first().x() + edge.second().x()) * 0.5;
+        double midZ = (edge.first().z() + edge.second().z()) * 0.5;
+        double dx = midX - x, dz = midZ - z;
+        return (long) Math.min(Long.MAX_VALUE, dx * dx + dz * dz);
     }
 
     private static String safeMessage(Exception exception) {
