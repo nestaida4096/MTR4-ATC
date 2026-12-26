@@ -64,6 +64,15 @@ public final class RailGraphSectionRuntime {
         }
         if (graph == null || !dimension.equals(graph.dimension())) return List.of();
 
+        Map<RailEdgeId, String> sectionByEdge = new HashMap<>();
+        for (RailGraphSectionStore.Section candidate : store.sections) {
+            if (!dimension.equals(candidate.dimension)) continue;
+            for (String edge : candidate.edges) {
+                try { sectionByEdge.put(RailEdgeId.parse(edge), candidate.sectionId); }
+                catch (IllegalArgumentException ignored) { }
+            }
+        }
+
         List<TransponderVolume> virtualTransponders = new ArrayList<>();
         for (RailGraphSectionStore.Section stored : store.sections) {
             if (!dimension.equals(stored.dimension)) continue;
@@ -82,7 +91,7 @@ public final class RailGraphSectionRuntime {
                     try {
                         routes.register(anchor.transponderId,
                                 new GroundRoute(routeId, Set.of(sectionId), Set.of()),
-                                sectionId, null,
+                                sectionId, nextSection(graph, stored, anchor, sectionByEdge),
                                 new SignalOutputTable(Map.of(
                                         SignalAspect.STOP, new SignalValue(0),
                                         SignalAspect.CAUTION, new SignalValue(1),
@@ -101,6 +110,23 @@ public final class RailGraphSectionRuntime {
             }
         }
         return List.copyOf(virtualTransponders);
+    }
+
+    private static BlockSectionId nextSection(RailGraphSnapshot graph, RailGraphSectionStore.Section current,
+                                               RailGraphSectionStore.EntryAnchor entry,
+                                               Map<RailEdgeId, String> sectionByEdge) {
+        if (current.entryAnchors == null) return null;
+        List<RailGraphSectionStore.EntryAnchor> exits = current.entryAnchors.stream()
+                .filter(anchor -> anchor.x != entry.x || anchor.y != entry.y || anchor.z != entry.z)
+                .toList();
+        if (exits.size() != 1) return null;
+        RailNodeId exitNode = new RailNodeId(exits.get(0).x, exits.get(0).y, exits.get(0).z);
+        Set<String> nextIds = new HashSet<>();
+        for (RailEdgeId edge : graph.connectedEdges(exitNode)) {
+            String owner = sectionByEdge.get(edge);
+            if (owner != null && !owner.equals(current.sectionId)) nextIds.add(owner);
+        }
+        return nextIds.size() == 1 ? new BlockSectionId(nextIds.iterator().next()) : null;
     }
 
     private static Vec3 externalApproachPoint(RailGraphSnapshot graph, Set<RailEdgeId> selected, RailNodeId boundary) {
