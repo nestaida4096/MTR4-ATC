@@ -1,5 +1,7 @@
 package dev.nestaida.mtr4atc.fabric.tsc;
 
+import dev.nestaida.mtr4atc.common.VehicleSnapshot;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
