@@ -53,4 +53,33 @@ class GroundInterlockingTest {
         assertFalse(interlocking.reserve(List.of(section), UUID.randomUUID()));
         assertEquals(BlockSectionState.OUT_OF_SERVICE, interlocking.get(section).state());
     }
+
+    @Test
+    void cannotTakeOccupiedOrReservedSectionOutOfService() {
+        GroundInterlocking interlocking = new GroundInterlocking();
+        BlockSectionId occupied = new BlockSectionId("E");
+        BlockSectionId reserved = new BlockSectionId("F");
+        interlocking.register(occupied);
+        interlocking.register(reserved);
+        interlocking.setOccupied(occupied, true);
+        UUID owner = UUID.randomUUID();
+        assertTrue(interlocking.reserve(List.of(reserved), owner));
+
+        assertThrows(IllegalStateException.class, () -> interlocking.setOutOfService(occupied, true));
+        assertThrows(IllegalStateException.class, () -> interlocking.setOutOfService(reserved, true));
+        assertEquals(BlockSectionState.OCCUPIED, interlocking.get(occupied).state());
+        assertEquals(BlockSectionState.RESERVED, interlocking.get(reserved).state());
+        assertEquals(owner, interlocking.get(reserved).reservationOwner());
+    }
+
+    @Test
+    void disablingAndReenablingDoesNotClearAnOccupiedSection() {
+        GroundInterlocking interlocking = new GroundInterlocking();
+        BlockSectionId section = new BlockSectionId("G");
+        interlocking.register(section);
+        interlocking.setOccupied(section, true);
+
+        assertDoesNotThrow(() -> interlocking.setOutOfService(section, false));
+        assertEquals(BlockSectionState.OCCUPIED, interlocking.get(section).state());
+    }
 }
