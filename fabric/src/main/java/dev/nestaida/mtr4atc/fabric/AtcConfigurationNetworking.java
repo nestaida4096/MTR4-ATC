@@ -41,7 +41,7 @@ public final class AtcConfigurationNetworking {
                 for (int i = 0; i < conflictCount; i++) conflicts.add(buf.readString(128));
             }
             BlockPos finalTransponder = transponder, finalProtected = protectedMarker, finalNext = nextMarker;
-            server.execute(() -> handle(player, action, oldRouteId, finalTransponder,
+            server.execute(() -> handle(player, action, oldRouteId, enabled, finalTransponder,
                     sectionMarkers, finalProtected, finalNext, conflicts));
         });
     }
@@ -51,7 +51,7 @@ public final class AtcConfigurationNetworking {
         return value;
     }
 
-    private static void handle(ServerPlayerEntity player, int action, String oldRouteId,
+    private static void handle(ServerPlayerEntity player, int action, String oldRouteId, boolean enabled,
                                BlockPos transponderPos, List<BlockPos> sectionPositions,
                                BlockPos protectedPos, BlockPos nextPos, List<String> conflicts) {
         if (!player.hasPermissionLevel(2)) {
@@ -70,7 +70,12 @@ public final class AtcConfigurationNetworking {
                 sendSnapshot(player, "Route saved.");
                 return;
             }
-            if (action == 3) {\n                setRouteEnabled(player, dimension, oldRouteId, enabled);\n                sendSnapshot(player, enabled ? "Route enabled." : "Route disabled.");\n                return;\n            }\n            if (action == 2) {
+            if (action == 3) {
+                setRouteEnabled(player, dimension, oldRouteId, enabled);
+                sendSnapshot(player, enabled ? "Route enabled." : "Route disabled.");
+                return;
+            }
+            if (action == 2) {
                 RouteConfigStore.RouteConfig existing = findRoute(dimension, oldRouteId);
                 if (existing == null) throw new IOException("Selected route no longer exists.");
                 if (VehicleSnapshotBridge.isRouteActive(dimension, oldRouteId))
@@ -106,7 +111,7 @@ public final class AtcConfigurationNetworking {
         List<RouteConfigStore.RouteConfig> current = RouteConfigStore.load();
         RouteConfigStore.RouteConfig old = oldRouteId.isBlank() ? null : findRoute(dimension, oldRouteId);
         if (!oldRouteId.isBlank() && old == null) throw new IOException("Selected route no longer exists.");
-        if (old != null && VehicleSnapshotBridge.isRouteActive(dimension, oldRouteId))
+        if (old != null && old.isEnabled() && VehicleSnapshotBridge.isRouteActive(dimension, oldRouteId))
             throw new IOException("This route currently holds a reservation. Wait until it is released before editing it.");
         for (String conflict : conflicts) {
             if (conflict.equals(oldRouteId)) throw new IOException("A route cannot conflict with itself.");
@@ -118,13 +123,17 @@ public final class AtcConfigurationNetworking {
                     && route.transponderId.equals(transponderId))
                 throw new IOException("This transponder is already assigned to another route.");
         }
+        if (old != null && (!sections.containsAll(old.sections) || !sections.contains(old.protectedSection)
+                || old.nextSection != null && !sections.contains(old.nextSection)))
+            throw new IOException("Load every marker used by this route before editing it.");
         String routeId = old == null ? "route-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20) : old.routeId;
         RouteConfigStore.RouteConfig config = new RouteConfigStore.RouteConfig(dimension, transponderId,
                 routeId, protectedSection, nextSection, sections, List.copyOf(conflicts), 0, 1, 2);
+        config.enabled = old == null ? Boolean.TRUE : old.isEnabled();
         RouteConfigStore.upsert(config, old == null ? null : old.routeId);
         try {
-            if (old != null) VehicleSnapshotBridge.removeRoute(dimension, old.routeId);
-            VehicleSnapshotBridge.configureRoute(dimension, transponderId, routeId,
+            if (old != null && old.isEnabled()) VehicleSnapshotBridge.removeRoute(dimension, old.routeId);
+            if (config.isEnabled()) VehicleSnapshotBridge.configureRoute(dimension, transponderId, routeId,
                     sections.stream().map(dev.nestaida.mtr4atc.common.BlockSectionId::new)
                             .collect(java.util.stream.Collectors.toSet()),
                     java.util.Set.copyOf(conflicts),
@@ -244,7 +253,8 @@ public final class AtcConfigurationNetworking {
         }
         out.writeVarInt(routes.size());
         for (RouteConfigStore.RouteConfig route : routes) {
-            out.writeString(route.routeId, 128);\n            out.writeBoolean(route.isEnabled());
+            out.writeString(route.routeId, 128);
+            out.writeBoolean(route.isEnabled());
             out.writeString(route.transponderId, 128);
             out.writeString(route.protectedSection, 128);
             out.writeBoolean(route.nextSection != null);
