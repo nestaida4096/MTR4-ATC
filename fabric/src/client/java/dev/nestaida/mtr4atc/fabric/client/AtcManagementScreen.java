@@ -282,22 +282,26 @@ public final class AtcManagementScreen extends UiEngineScreen {
             return;
         }
         List<BlockPos> selectedSections = new ArrayList<>();
-        for (int i = 0; i < sectionIds.size(); i++) {
-            UiNode check = component("section-check-" + i);
-            if (check != null && check.checked()) selectedSections.add(sectionPositions.get(i));
+        List<String> selectedSectionIds = new ArrayList<>();
+        for (int i = 0; i < markerPositions.size(); i++) {
+            UiNode check = component("marker-check-" + i);
+            if (check != null && check.checked()) {
+                selectedSections.add(markerPositions.get(i));
+                selectedSectionIds.add(markerSectionIds.get(i));
+            }
         }
         if (selectedSections.isEmpty()) {
-            component("status").setText("進路に含める区間を1つ以上選択してください。");
+            component("status").setText("進路に含める区間マーカーを1つ以上選択してください。");
             return;
         }
         BlockPos protectedPos = sectionPositions.get(protectedIndex);
-        if (!selectedSections.contains(protectedPos)) {
+        if (!selectedSectionIds.contains(protectedIds.get(protectedIndex))) {
             component("status").setText("保護区間を進路区間にも含めてください。");
             return;
         }
         BlockPos nextPos = nextIndex <= 0 || nextIndex > sectionPositions.size()
                 ? null : sectionPositions.get(nextIndex - 1);
-        if (nextPos != null && selectedSections.contains(nextPos)) {
+        if (nextPos != null && selectedSectionIds.contains(nextIds.get(nextIndex - 1))) {
             component("status").setText("前方区間は進路区間の外から選択してください。");
             return;
         }
@@ -310,6 +314,29 @@ public final class AtcManagementScreen extends UiEngineScreen {
         component("status").setText("サーバーで検証・保存しています...");
         AtcClientNetworking.save(editingRouteId, transponderPositions.get(transponderIndex),
                 selectedSections, protectedPos, nextPos, selectedConflicts);
+    }
+
+    private void groupSelectedMarkers() {
+        List<BlockPos> selected = new ArrayList<>();
+        for (int i = 0; i < markerPositions.size(); i++) {
+            UiNode check = component("marker-check-" + i);
+            if (check != null && check.checked()) selected.add(markerPositions.get(i));
+        }
+        if (selected.size() < 2) {
+            component("status").setText("統合する区間マーカーを2個以上選択してください。");
+            return;
+        }
+        component("status").setText("サーバーが新しい区間IDを生成して統合しています...");
+        AtcClientNetworking.groupSections(selected);
+    }
+
+    private void deleteRoute() {
+        if (editingRouteId.isEmpty()) {
+            component("status").setText("削除する進路を選択してください。");
+            return;
+        }
+        component("status").setText("サーバーで削除可否を検証しています...");
+        AtcClientNetworking.delete(editingRouteId);
     }
 
     private void duplicateRoute() {
