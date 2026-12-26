@@ -58,8 +58,9 @@ public final class AtcConfigurationNetworking {
                 for (int i = 0; i < conflictCount; i++) conflicts.add(buf.readString(128));
             }
             BlockPos finalTransponder = transponder, finalProtected = protectedMarker, finalNext = nextMarker;
+            long finalGraphRevision = graphRevision;
             server.execute(() -> handle(player, action, oldRouteId, enabled, finalTransponder,
-                    sectionMarkers, finalProtected, finalNext, conflicts));
+                    sectionMarkers, finalProtected, finalNext, conflicts, finalGraphRevision));
         });
     }
 
@@ -85,6 +86,11 @@ public final class AtcConfigurationNetworking {
                 saveRoute(player, dimension, oldRouteId, transponderPos, sectionPositions,
                         protectedPos, nextPos, conflicts);
                 sendSnapshot(player, "Route saved.");
+                return;
+            }
+            if (action == 5) {
+                saveGraphSection(dimension, graphRevision, conflicts);
+                sendSnapshot(player, "Rail graph section saved; virtual entry anchors prepared.");
                 return;
             }
             if (action == 4) {
@@ -181,6 +187,22 @@ public final class AtcConfigurationNetworking {
             }
             throw new IOException("The route could not be activated; the previous configuration was restored where possible.", exception);
         }
+    }
+
+    private static void saveGraphSection(String dimension, long requestedRevision, List<String> selectedEdgeIds) throws IOException {
+        RailGraphSnapshot graph = TscRailGraphBridge.snapshot(dimension)
+                .orElseThrow(() -> new IOException(TscRailGraphBridge.status(dimension)));
+        if (graph.revision() != requestedRevision) throw new IOException("Rail graph changed; refresh and select rails again.");
+        List<RailEdgeId> selected = new ArrayList<>();
+        try {
+            for (String value : selectedEdgeIds) selected.add(RailEdgeId.parse(value));
+        } catch (IllegalArgumentException exception) {
+            throw new IOException("Invalid rail edge selection.", exception);
+        }
+        RailGraphSectionPlan plan;
+        try { plan = RailGraphSectionPlanner.plan(graph, selected); }
+        catch (IllegalArgumentException exception) { throw new IOException(exception.getMessage(), exception); }
+        RailGraphSectionStore.save(plan);
     }
 
     private static void saveGraphSection(String dimension, long requestedRevision, List<String> selectedEdgeIds) throws IOException {

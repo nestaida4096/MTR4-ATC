@@ -31,7 +31,6 @@ public final class AtcClientNetworking {
         if (edgeIds == null || edgeIds.isEmpty() || edgeIds.size() > 8192) return;
         PacketByteBuf buf = PacketByteBufs.create();
         buf.writeVarInt(5);
-        buf.writeString("", 128);
         buf.writeLong(revision);
         buf.writeVarInt(edgeIds.size());
         edgeIds.forEach(value -> buf.writeString(value, 256));
