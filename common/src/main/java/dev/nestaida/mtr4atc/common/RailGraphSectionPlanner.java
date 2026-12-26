@@ -31,13 +31,13 @@ public final class RailGraphSectionPlanner {
             for (RailEdgeId connected : graph.connectedEdges(node)) if (edges.contains(connected)) selectedDegree++;
             int totalDegree = graph.nodeDegree(node);
             int external = totalDegree - selectedDegree;
-            if (selectedDegree == 1 && (external > 0 || totalDegree == 1)) {
+            if (selectedDegree == 1 && external == 1) {
                 String stableAnchor = graph.dimension() + "|" + sectionId + "|" + node.value();
                 String transponderId = "vtx-" + UUID.nameUUIDFromBytes(stableAnchor.getBytes(StandardCharsets.UTF_8))
                         .toString().replace("-", "");
                 anchors.add(new RailGraphSectionPlan.EntryAnchor(transponderId, node, external));
-            } else if (selectedDegree > 1 && external > 0) {
-                warnings.add("Branch boundary at " + node.value() + " needs an explicit route direction");
+            } else if (external > 0) {
+                warnings.add("Boundary at " + node.value() + " has multiple approach directions; automatic entry placement is skipped");
             }
         }
         anchors.sort(Comparator.comparing(anchor -> anchor.node()));
