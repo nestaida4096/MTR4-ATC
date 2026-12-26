@@ -96,6 +96,40 @@ public final class RailGraphSectionRuntime {
         return List.copyOf(virtualTransponders);
     }
 
+    public static Set<String> availableSectionIds(String dimension) {
+        RailGraphSnapshot graph = TscRailGraphBridge.snapshot(dimension).orElse(null);
+        CachedGeometry geometry = geometryFor(dimension, graph, loadStore(dimension));
+        Set<String> ids = new HashSet<>();
+        geometry.geometries.stream().filter(RailGraphSectionOccupancyTracker.SectionGeometry::available)
+                .forEach(section -> ids.add(section.sectionId().value()));
+        return Set.copyOf(ids);
+    }
+
+    public static Map<String, Vec3> virtualTransponderPositions(String dimension) {
+        RailGraphSnapshot graph = TscRailGraphBridge.snapshot(dimension).orElse(null);
+        if (graph == null) return Map.of();
+        CachedStore store = loadStore(dimension);
+        CachedGeometry geometry = geometryFor(dimension, graph, store);
+        Map<String, Vec3> positions = new HashMap<>();
+        for (RailGraphSectionStore.Section section : store.sections) {
+            RailGraphSectionOccupancyTracker.SectionGeometry sectionGeometry = geometry.byId.get(section.sectionId);
+            if (sectionGeometry == null || !sectionGeometry.available() || section.entryAnchors == null) continue;
+            Set<RailEdgeId> selected = new HashSet<>();
+            for (String value : section.edges) {
+                try { selected.add(RailEdgeId.parse(value)); }
+                catch (IllegalArgumentException ignored) { }
+            }
+            for (RailGraphSectionStore.EntryAnchor anchor : section.entryAnchors) {
+                if (anchor.externalConnections != 1) continue;
+                RailNodeId node = new RailNodeId(anchor.x, anchor.y, anchor.z);
+                if (!graph.nodes().contains(node)) continue;
+                Vec3 approach = externalApproachPoint(graph, selected, node);
+                if (approach != null) positions.put(anchor.transponderId, approach);
+            }
+        }
+        return Map.copyOf(positions);
+    }
+
     private static BlockSectionId nextSection(RailGraphSnapshot graph, RailGraphSectionStore.Section current,
                                                RailGraphSectionStore.EntryAnchor entry,
                                                Map<RailEdgeId, String> sectionByEdge) {
