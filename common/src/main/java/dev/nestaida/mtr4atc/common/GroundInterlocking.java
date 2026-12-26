@@ -50,7 +50,7 @@ public final class GroundInterlocking {
         if (route == null) throw new IllegalArgumentException("Unknown route: " + routeId);
 
         for (Map.Entry<String, UUID> active : activeRoutes.entrySet()) {
-            if (!vehicleInstanceId.equals(active.getValue()) && conflicts(route, routes.get(active.getKey()))) {
+            if (!active.getKey().equals(routeId) && conflicts(route, routes.get(active.getKey()))) {
                 return false;
             }
         }
