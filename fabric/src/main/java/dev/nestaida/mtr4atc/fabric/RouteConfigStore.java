@@ -57,7 +57,7 @@ public final class RouteConfigStore {
         Path file = file();
         Files.createDirectories(file.getParent());
         Path temporary = file.resolveSibling("routes.json.tmp");
-        Files.writeString(temporary, GSON.toJson(data), StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+        Files.writeString(temporary, GSON.toJson(data), StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
         try {
             Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException exception) {
