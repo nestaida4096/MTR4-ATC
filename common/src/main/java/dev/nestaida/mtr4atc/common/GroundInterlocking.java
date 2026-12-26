@@ -21,6 +21,9 @@ public final class GroundInterlocking {
         if (routes.containsKey(route.id())) {
             throw new IllegalArgumentException("Route already registered: " + route.id());
         }
+        if (route.conflictingRouteIds().contains(route.id())) {
+            throw new IllegalArgumentException("A route cannot conflict with itself: " + route.id());
+        }
         for (BlockSectionId sectionId : route.sections()) require(sectionId);
         routes.put(route.id(), route);
     }
@@ -50,7 +53,8 @@ public final class GroundInterlocking {
         if (route == null) throw new IllegalArgumentException("Unknown route: " + routeId);
 
         for (Map.Entry<String, UUID> active : activeRoutes.entrySet()) {
-            if (!active.getKey().equals(routeId) && conflicts(route, routes.get(active.getKey()))) {
+            GroundRoute activeRoute = routes.get(active.getKey());
+            if (!active.getKey().equals(routeId) && conflicts(route, activeRoute)) {
                 return false;
             }
         }
@@ -72,11 +76,20 @@ public final class GroundInterlocking {
 
     public synchronized GroundBlockSection get(BlockSectionId id) { return require(id); }
 
+    /**
+     * A section may only be taken out of service while clear. This prevents maintenance
+     * state changes from silently erasing occupancy or an active reservation.
+     */
     public synchronized void setOutOfService(BlockSectionId id, boolean disabled) {
         GroundBlockSection current = require(id);
-        sections.put(id, disabled
-                ? new GroundBlockSection(id, BlockSectionState.OUT_OF_SERVICE, null)
-                : new GroundBlockSection(id, BlockSectionState.CLEAR, null));
+        if (disabled) {
+            if (current.state() == BlockSectionState.OCCUPIED || current.state() == BlockSectionState.RESERVED) {
+                throw new IllegalStateException("Cannot disable occupied or reserved section: " + id.value());
+            }
+            sections.put(id, new GroundBlockSection(id, BlockSectionState.OUT_OF_SERVICE, null));
+        } else if (current.state() == BlockSectionState.OUT_OF_SERVICE) {
+            sections.put(id, new GroundBlockSection(id, BlockSectionState.CLEAR, null));
+        }
     }
 
     private boolean canReserveSections(Collection<BlockSectionId> ids, UUID owner) {
