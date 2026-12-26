@@ -41,23 +41,47 @@ public final class RouteConfigStore {
     }
 
     public static synchronized void save(RouteConfig route) throws IOException {
+        upsert(route, null);
+    }
+
+    public static synchronized void upsert(RouteConfig route, String replaceRouteId) throws IOException {
         validate(route);
         List<RouteConfig> routes = new ArrayList<>(load());
+        boolean replacing = replaceRouteId != null && !replaceRouteId.isBlank();
+        if (replacing && routes.stream().noneMatch(existing -> existing.dimension.equals(route.dimension)
+                && existing.routeId.equals(replaceRouteId))) {
+            throw new IOException("The route selected for editing no longer exists");
+        }
+        if (replacing) routes.removeIf(existing -> existing.dimension.equals(route.dimension)
+                && existing.routeId.equals(replaceRouteId));
         for (RouteConfig existing : routes) {
             if (existing.dimension.equals(route.dimension)
                     && (existing.routeId.equals(route.routeId) || existing.transponderId.equals(route.transponderId))) {
-                throw new IOException("Route ID or transponder is already configured in routes.json; edit the file and restart to replace it");
+                throw new IOException("Route ID or transponder is already configured");
             }
         }
         if (routes.size() >= MAX_ROUTES) throw new IOException("Route configuration limit reached");
         routes.add(route);
+        write(routes);
+    }
+
+    public static synchronized boolean delete(String dimension, String routeId) throws IOException {
+        List<RouteConfig> routes = new ArrayList<>(load());
+        boolean removed = routes.removeIf(existing -> existing.dimension.equals(dimension)
+                && existing.routeId.equals(routeId));
+        if (removed) write(routes);
+        return removed;
+    }
+
+    private static void write(List<RouteConfig> routes) throws IOException {
         FileData data = new FileData();
         data.apiVersion = 1;
         data.routes = routes;
         Path file = file();
         Files.createDirectories(file.getParent());
         Path temporary = file.resolveSibling("routes.json.tmp");
-        Files.writeString(temporary, GSON.toJson(data), StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+        Files.writeString(temporary, GSON.toJson(data), StandardOpenOption.CREATE,
+                StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
         try {
             Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException exception) {
