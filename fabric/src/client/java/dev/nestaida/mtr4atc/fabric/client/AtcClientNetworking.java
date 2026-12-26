@@ -56,6 +56,14 @@ public final class AtcClientNetworking {
         ClientPlayNetworking.send(REQUEST, buf);
     }
 
+    public static void groupSections(List<BlockPos> markers) {
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeVarInt(4);
+        buf.writeVarInt(markers.size());
+        markers.forEach(buf::writeBlockPos);
+        ClientPlayNetworking.send(REQUEST, buf);
+    }
+
     public static void setEnabled(String routeId, boolean enabled) {
         PacketByteBuf buf = PacketByteBufs.create();
         buf.writeVarInt(3);
