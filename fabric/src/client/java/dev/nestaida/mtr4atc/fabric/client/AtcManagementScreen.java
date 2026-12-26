@@ -198,10 +198,11 @@ public final class AtcManagementScreen extends UiEngineScreen {
             list.add(node(UiNode.Kind.LABEL, "sections-empty", "このディメンションにロード済み区間がありません。",
                     UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 16));
         } else {
-            for (int i = 0; i < sectionIds.size(); i++) {
-                final int index = i;
-                UiNode check = node(UiNode.Kind.CHECKBOX, "section-check-" + i,
-                        sectionLabel(sectionIds.get(i)), UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 18);
+            for (int i = 0; i < markerPositions.size(); i++) {
+                UiNode check = node(UiNode.Kind.CHECKBOX, "marker-check-" + i,
+                        "区間マーカー " + (i + 1) + " — " + markerPositions.get(i).toShortString(),
+                        UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 18);
+                check.tooltip("内部区間ID: " + markerSectionIds.get(i));
                 check.onClick(() -> relayout());
                 list.add(check);
             }
@@ -235,9 +236,9 @@ public final class AtcManagementScreen extends UiEngineScreen {
         setSelected("transponder-select", transponderIds.indexOf(route.transponderId()));
         setSelected("protected-select", protectedIds.indexOf(route.protectedSection()));
         setSelected("next-select", route.nextSection() == null ? 0 : nextIds.indexOf(route.nextSection()) + 1);
-        for (int i = 0; i < sectionIds.size(); i++) {
-            UiNode check = component("section-check-" + i);
-            if (check != null) check.checked(route.sections().contains(sectionIds.get(i)));
+        for (int i = 0; i < markerSectionIds.size(); i++) {
+            UiNode check = component("marker-check-" + i);
+            if (check != null) check.checked(route.sections().contains(markerSectionIds.get(i)));
         }
         for (int i = 0; i < conflictIds.size(); i++) {
             UiNode check = component("conflict-check-" + i);
@@ -321,9 +322,9 @@ public final class AtcManagementScreen extends UiEngineScreen {
         AtcClientNetworking.Route source = snapshot.routes().get(index);
         editingRouteId = "";
         rebuildSelectionChecks();
-        for (int i = 0; i < sectionIds.size(); i++) {
-            UiNode check = component("section-check-" + i);
-            if (check != null) check.checked(source.sections().contains(sectionIds.get(i)));
+        for (int i = 0; i < markerSectionIds.size(); i++) {
+            UiNode check = component("marker-check-" + i);
+            if (check != null) check.checked(source.sections().contains(markerSectionIds.get(i)));
         }
         for (int i = 0; i < conflictIds.size(); i++) {
             UiNode check = component("conflict-check-" + i);
