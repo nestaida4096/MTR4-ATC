@@ -26,7 +26,8 @@ public final class AtcConfigurationNetworking {
     public static void register() {
         ServerPlayNetworking.registerGlobalReceiver(REQUEST, (server, player, handler, buf, responseSender) -> {
             int action = buf.readVarInt();
-            String oldRouteId = action == 1 ? buf.readString(128) : action == 2 ? buf.readString(128) : "";
+            String oldRouteId = action == 1 || action == 2 || action == 3 ? buf.readString(128) : "";
+            boolean enabled = action == 3 && buf.readBoolean();
             BlockPos transponder = null, protectedMarker = null, nextMarker = null;
             List<BlockPos> sectionMarkers = new ArrayList<>();
             List<String> conflicts = new ArrayList<>();
@@ -69,7 +70,7 @@ public final class AtcConfigurationNetworking {
                 sendSnapshot(player, "Route saved.");
                 return;
             }
-            if (action == 2) {
+            if (action == 3) {\n                setRouteEnabled(player, dimension, oldRouteId, enabled);\n                sendSnapshot(player, enabled ? "Route enabled." : "Route disabled.");\n                return;\n            }\n            if (action == 2) {
                 RouteConfigStore.RouteConfig existing = findRoute(dimension, oldRouteId);
                 if (existing == null) throw new IOException("Selected route no longer exists.");
                 if (VehicleSnapshotBridge.isRouteActive(dimension, oldRouteId))
@@ -143,6 +144,61 @@ public final class AtcConfigurationNetworking {
         }
     }
 
+    private static void setRouteEnabled(ServerPlayerEntity player, String dimension, String routeId, boolean enabled) throws IOException {
+        RouteConfigStore.RouteConfig old = findRoute(dimension, routeId);
+        if (old == null) throw new IOException("Selected route no longer exists.");
+        if (old.isEnabled() == enabled) return;
+        if (VehicleSnapshotBridge.isRouteActive(dimension, routeId))
+            throw new IOException("This route currently holds a reservation. Wait until it is released before changing its state.");
+        RouteConfigStore.RouteConfig changed = new RouteConfigStore.RouteConfig(old.dimension, old.transponderId,
+                old.routeId, old.protectedSection, old.nextSection, old.sections, old.conflicts,
+                old.stop, old.caution, old.proceed);
+        changed.enabled = enabled;
+        if (!enabled) {
+            VehicleSnapshotBridge.removeRoute(dimension, routeId);
+            try {
+                RouteConfigStore.upsert(changed, routeId);
+            } catch (IOException exception) {
+                configureFromConfig(player, old);
+                throw exception;
+            }
+        } else {
+            RouteConfigStore.upsert(changed, routeId);
+            try {
+                configureFromConfig(player, changed);
+            } catch (Exception exception) {
+                try { RouteConfigStore.upsert(old, routeId); } catch (IOException rollback) { exception.addSuppressed(rollback); }
+                throw new IOException("Route could not be enabled because its markers are unavailable or invalid.", exception);
+            }
+        }
+    }
+
+    private static void configureFromConfig(ServerPlayerEntity player, RouteConfigStore.RouteConfig config) throws IOException {
+        String dimension = player.getServerWorld().getRegistryKey().getValue().toString();
+        TransponderVolume transponder = TransponderRegistry.volumes(dimension).stream()
+                .filter(value -> value.transponderId().equals(config.transponderId)).findFirst()
+                .orElseThrow(() -> new IOException("The route transponder is not currently loaded."));
+        BlockPos transponderPos = new BlockPos((int) transponder.minX(), (int) transponder.minY(), (int) transponder.minZ());
+        loadedTransponder(player, transponderPos);
+        List<SectionVolume> loaded = TrackSectionRegistry.volumes(dimension);
+        Map<String, SectionVolume> byId = new java.util.HashMap<>();
+        for (SectionVolume section : loaded) byId.putIfAbsent(section.sectionId().value(), section);
+        for (String id : config.sections) if (!byId.containsKey(id))
+            throw new IOException("Load all section markers for this route before enabling it.");
+        if (!byId.containsKey(config.protectedSection) || config.nextSection != null && !byId.containsKey(config.nextSection))
+            throw new IOException("Load the protected and look-ahead section markers before enabling this route.");
+        VehicleSnapshotBridge.configureRoute(dimension, config.transponderId, config.routeId,
+                config.sections.stream().map(dev.nestaida.mtr4atc.common.BlockSectionId::new)
+                        .collect(java.util.stream.Collectors.toSet()),
+                java.util.Set.copyOf(config.conflicts),
+                new dev.nestaida.mtr4atc.common.BlockSectionId(config.protectedSection),
+                config.nextSection == null ? null : new dev.nestaida.mtr4atc.common.BlockSectionId(config.nextSection),
+                new dev.nestaida.mtr4atc.common.SignalOutputTable(java.util.Map.of(
+                        dev.nestaida.mtr4atc.common.SignalAspect.STOP, new dev.nestaida.mtr4atc.common.SignalValue(config.stop),
+                        dev.nestaida.mtr4atc.common.SignalAspect.CAUTION, new dev.nestaida.mtr4atc.common.SignalValue(config.caution),
+                        dev.nestaida.mtr4atc.common.SignalAspect.PROCEED, new dev.nestaida.mtr4atc.common.SignalValue(config.proceed))));
+    }
+
     private static TrackSectionBlockEntity loadedSection(ServerPlayerEntity player, BlockPos pos) throws IOException {
         if (!player.getServerWorld().isChunkLoaded(pos)) throw new IOException("A selected track-section marker is no longer loaded.");
         if (!(player.getServerWorld().getBlockEntity(pos) instanceof TrackSectionBlockEntity marker))
@@ -188,7 +244,7 @@ public final class AtcConfigurationNetworking {
         }
         out.writeVarInt(routes.size());
         for (RouteConfigStore.RouteConfig route : routes) {
-            out.writeString(route.routeId, 128);
+            out.writeString(route.routeId, 128);\n            out.writeBoolean(route.isEnabled());
             out.writeString(route.transponderId, 128);
             out.writeString(route.protectedSection, 128);
             out.writeBoolean(route.nextSection != null);
