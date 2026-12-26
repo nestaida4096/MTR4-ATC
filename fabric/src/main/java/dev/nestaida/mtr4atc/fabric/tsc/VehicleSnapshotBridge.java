@@ -22,6 +22,8 @@ public final class VehicleSnapshotBridge {
         Simulator simulator = SimulatorContext.current();
         if (simulator == null) return;
 
+        VehicleCommandDispatcher.register(vehicle, simulator);
+
         boolean onRoute = vehicle.getIsOnRoute();
         var head = onRoute ? vehicle.getHeadPosition() : null;
         if (onRoute && head == null) return;
@@ -46,12 +48,15 @@ public final class VehicleSnapshotBridge {
 
     /** Must be called only from the logical Minecraft server thread. */
     public static int drainOnServerThread() {
-        return HANDOFF.drain(System.nanoTime());
+        long nowNanos = System.nanoTime();
+        VehicleCommandDispatcher.expireTargets(nowNanos);
+        return HANDOFF.drain(nowNanos);
     }
 
     /** Clear cross-thread state when a logical server stops or its world is replaced. */
     public static void clear() {
         HANDOFF.clear();
+        VehicleCommandDispatcher.clear();
     }
 
     public static VehicleSnapshot latest(String dimension, long consistId) {
