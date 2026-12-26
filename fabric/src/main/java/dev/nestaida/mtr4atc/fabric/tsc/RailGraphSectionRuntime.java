@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class RailGraphSectionRuntime {
     private static final long STORE_REFRESH_NANOS = 1_000_000_000L;
     private static final Map<String, CachedStore> STORES = new ConcurrentHashMap<>();
+    private static final Map<String, Set<BlockSectionId>> KNOWN_SECTION_IDS = new ConcurrentHashMap<>();
 
     private RailGraphSectionRuntime() {}
 
@@ -53,6 +54,14 @@ public final class RailGraphSectionRuntime {
         }
 
         occupancy.update(snapshot, geometries, interlocking);
+        Set<BlockSectionId> currentIds = new HashSet<>();
+        geometries.forEach(geometry -> currentIds.add(geometry.sectionId()));
+        Set<BlockSectionId> previousIds = KNOWN_SECTION_IDS.put(dimension, Set.copyOf(currentIds));
+        if (previousIds != null) {
+            for (BlockSectionId removed : previousIds) {
+                if (!currentIds.contains(removed)) interlocking.setAvailable(removed, false);
+            }
+        }
         if (graph == null || !dimension.equals(graph.dimension())) return List.of();
 
         List<TransponderVolume> virtualTransponders = new ArrayList<>();
@@ -114,7 +123,7 @@ public final class RailGraphSectionRuntime {
         }
     }
 
-    public static void clear() { STORES.clear(); }
+    public static void clear() { STORES.clear(); KNOWN_SECTION_IDS.clear(); }
 
     private record CachedStore(long loadedAtNanos, List<RailGraphSectionStore.Section> sections) {}
 }
