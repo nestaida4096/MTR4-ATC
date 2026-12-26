@@ -11,7 +11,8 @@ public final class TransponderBlockEntity extends BlockEntity {
     private String transponderId;
 
     public TransponderBlockEntity(BlockPos pos, BlockState state) {
-        super(Mtr4AtcFabric.TRANSPONDER_ENTITY, pos, state);\n        transponderId = "tp-" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        super(Mtr4AtcFabric.TRANSPONDER_ENTITY, pos, state);
+        transponderId = "tp-" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16);
     }
 
     public int getSignalValue() { return signalValue; }
@@ -39,6 +40,7 @@ public final class TransponderBlockEntity extends BlockEntity {
     public void readNbt(NbtCompound nbt) {
         super.readNbt(nbt);
         signalValue = nbt.getInt("SignalValue");
-        if (nbt.contains("TransponderId")) transponderId = nbt.getString("TransponderId");\n        else transponderId = "tp-" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        if (nbt.contains("TransponderId")) transponderId = nbt.getString("TransponderId");
+        else transponderId = "tp-" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16);
     }
 }
