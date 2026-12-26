@@ -34,7 +34,7 @@ You normally do not need to place section markers or transponder blocks manually
 
 Ambiguous junction boundaries are deliberately skipped and shown as warnings. The automatic workflow does not create a transponder where the approach direction is unclear. If a saved rail edge disappears or no longer matches the TSC graph, the section becomes unavailable and route reservation is rejected.
 
-The map uses TSC rail data and sampled RailMath curves. It does not force-load Minecraft chunks. The map is limited to 4096 blocks around the player and at most 8192 displayed rails.
+The map uses TSC rail data and sampled RailMath curves. It does not force-load Minecraft chunks. Panning and zooming request new pages around the current viewport; each page is limited to a 4096-block radius and at most 8192 rails.
 
 ## 4. Blocks
 
