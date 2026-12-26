@@ -118,8 +118,11 @@ public final class AtcClientNetworking {
             int graphCount = bounded(buf.readVarInt(), 0, 8192);
             for (int i = 0; i < graphCount; i++) {
                 String id = buf.readString(256);
-                graphEdges.add(new GraphEdge(id, buf.readLong(), buf.readLong(), buf.readLong(),
-                        buf.readLong(), buf.readLong(), buf.readLong()));
+                int pointCount = bounded(buf.readVarInt(), 2, 8);
+                List<MapPoint> points = new ArrayList<>();
+                for (int point = 0; point < pointCount; point++)
+                    points.add(new MapPoint(buf.readDouble(), buf.readDouble()));
+                graphEdges.add(new GraphEdge(id, List.copyOf(points)));
             }
         } else {
             graphStatus = buf.readString(512);
@@ -137,7 +140,8 @@ public final class AtcClientNetworking {
     public record Transponder(String id, BlockPos pos, int fallback) {}
     public record Route(String id, boolean enabled, boolean ready, String transponderId, String protectedSection, String nextSection,
                         List<String> sections, List<String> conflicts) {}
-    public record GraphEdge(String id, long x1, long y1, long z1, long x2, long y2, long z2) {}
+    public record MapPoint(double x, double z) {}
+    public record GraphEdge(String id, List<MapPoint> points) {}
     public record Snapshot(String status, List<Marker> sections, List<Transponder> transponders, List<Route> routes,
                            boolean graphAvailable, long graphRevision, boolean graphTruncated,
                            String graphStatus, List<GraphEdge> graphEdges) {
