@@ -36,9 +36,10 @@ public final class AtcConfigurationNetworking {
             int action = buf.readVarInt();
             String oldRouteId = action == 1 || action == 2 || action == 3 ? buf.readString(128) : "";
             boolean enabled = action == 3 && buf.readBoolean();
-            BlockPos transponder = null, protectedMarker = null, nextMarker = null;
             List<BlockPos> sectionMarkers = new ArrayList<>();
+            List<String> routeSectionIds = new ArrayList<>();
             List<String> conflicts = new ArrayList<>();
+            String transponderId = "", protectedSectionId = "", nextSectionId = null;
             long graphRevision = -1;
             double pageCenterX = player.getX(), pageCenterZ = player.getZ(), pageRadius = 4096;
             if (action == 6) {
@@ -59,19 +60,19 @@ public final class AtcConfigurationNetworking {
                 for (int i = 0; i < markerCount; i++) sectionMarkers.add(buf.readBlockPos());
             }
             if (action == 1) {
-                transponder = buf.readBlockPos();
+                transponderId = buf.readString(128);
                 int sectionCount = bounded(buf.readVarInt(), 1, MAX_SELECTIONS, "section count");
-                for (int i = 0; i < sectionCount; i++) sectionMarkers.add(buf.readBlockPos());
-                protectedMarker = buf.readBlockPos();
-                if (buf.readBoolean()) nextMarker = buf.readBlockPos();
+                for (int i = 0; i < sectionCount; i++) routeSectionIds.add(buf.readString(128));
+                protectedSectionId = buf.readString(128);
+                if (buf.readBoolean()) nextSectionId = buf.readString(128);
                 int conflictCount = bounded(buf.readVarInt(), 0, MAX_SELECTIONS, "conflict count");
                 for (int i = 0; i < conflictCount; i++) conflicts.add(buf.readString(128));
             }
-            BlockPos finalTransponder = transponder, finalProtected = protectedMarker, finalNext = nextMarker;
             long finalGraphRevision = graphRevision;
             double finalPageCenterX = pageCenterX, finalPageCenterZ = pageCenterZ, finalPageRadius = pageRadius;
-            server.execute(() -> handle(player, action, oldRouteId, enabled, finalTransponder,
-                    sectionMarkers, finalProtected, finalNext, conflicts, finalGraphRevision,
+            String finalTransponderId = transponderId, finalProtectedId = protectedSectionId, finalNextId = nextSectionId;
+            server.execute(() -> handle(player, action, oldRouteId, enabled, finalTransponderId,
+                    routeSectionIds, finalProtectedId, finalNextId, sectionMarkers, conflicts, finalGraphRevision,
                     finalPageCenterX, finalPageCenterZ, finalPageRadius));
         });
     }
@@ -82,8 +83,9 @@ public final class AtcConfigurationNetworking {
     }
 
     private static void handle(ServerPlayerEntity player, int action, String oldRouteId, boolean enabled,
-                               BlockPos transponderPos, List<BlockPos> sectionPositions,
-                               BlockPos protectedPos, BlockPos nextPos, List<String> conflicts, long graphRevision,
+                               String transponderId, List<String> routeSectionIds,
+                               String protectedSectionId, String nextSectionId, List<BlockPos> markerPositions,
+                               List<String> conflicts, long graphRevision,
                                double pageCenterX, double pageCenterZ, double pageRadius) {
         if (!player.hasPermissionLevel(2)) {
             sendSnapshot(player, "Operator permission is required.");
@@ -100,8 +102,8 @@ public final class AtcConfigurationNetworking {
                 return;
             }
             if (action == 1) {
-                saveRoute(player, dimension, oldRouteId, transponderPos, sectionPositions,
-                        protectedPos, nextPos, conflicts);
+                saveRoute(player, dimension, oldRouteId, transponderId, routeSectionIds,
+                        protectedSectionId, nextSectionId, conflicts);
                 sendSnapshot(player, "Route saved.");
                 return;
             }
@@ -111,7 +113,7 @@ public final class AtcConfigurationNetworking {
                 return;
             }
             if (action == 4) {
-                groupSectionMarkers(player, dimension, sectionPositions);
+                groupSectionMarkers(player, dimension, markerPositions);
                 sendSnapshot(player, "Section markers grouped with a generated section ID.");
                 return;
             }
@@ -138,21 +140,33 @@ public final class AtcConfigurationNetworking {
     }
 
     private static void saveRoute(ServerPlayerEntity player, String dimension, String oldRouteId,
-                                  BlockPos transponderPos, List<BlockPos> sectionPositions,
-                                  BlockPos protectedPos, BlockPos nextPos, List<String> conflicts) throws IOException {
-        if (transponderPos == null || protectedPos == null || sectionPositions.isEmpty())
+                                  String transponderId, List<String> sectionIds,
+                                  String protectedSection, String nextSection, List<String> conflicts) throws IOException {
+        if (transponderId == null || transponderId.isBlank() || protectedSection == null
+                || protectedSection.isBlank() || sectionIds.isEmpty())
             throw new IOException("Select a transponder, protected section and at least one route section.");
-        TransponderBlockEntity transponder = loadedTransponder(player, transponderPos);
-        String transponderId = transponder.getTransponderId();
+
+        boolean physicalTransponder = TransponderRegistry.volumes(dimension).stream()
+                .anyMatch(value -> value.transponderId().equals(transponderId));
+        boolean virtualTransponder = dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime
+                .virtualTransponderPositions(dimension).containsKey(transponderId);
+        if (!physicalTransponder && !virtualTransponder)
+            throw new IOException("The selected transponder is no longer loaded or its graph boundary is unavailable.");
+
+        java.util.Set<String> availableIds = new java.util.HashSet<>();
+        TrackSectionRegistry.volumes(dimension).forEach(section -> availableIds.add(section.sectionId().value()));
+        availableIds.addAll(dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.availableSectionIds(dimension));
         List<String> sections = new ArrayList<>();
-        for (BlockPos pos : sectionPositions) {
-            TrackSectionBlockEntity marker = loadedSection(player, pos);
-            if (!sections.contains(marker.getSectionId())) sections.add(marker.getSectionId());
+        for (String id : sectionIds) {
+            if (id == null || id.isBlank() || !availableIds.contains(id))
+                throw new IOException("A selected section is no longer available in the current dimension.");
+            if (!sections.contains(id)) sections.add(id);
         }
-        String protectedSection = loadedSection(player, protectedPos).getSectionId();
-        String nextSection = nextPos == null ? null : loadedSection(player, nextPos).getSectionId();
-        if (!sections.contains(protectedSection)) throw new IOException("The protected section must be included in the selected route.");
-        if (nextSection != null && sections.contains(nextSection)) throw new IOException("The look-ahead section must be outside the route.");
+        if (!sections.contains(protectedSection))
+            throw new IOException("The protected section must be included in the selected route.");
+        if (nextSection != null && (!availableIds.contains(nextSection) || sections.contains(nextSection)))
+            throw new IOException("The look-ahead section must be available and outside the route.");
+
         List<RouteConfigStore.RouteConfig> current = RouteConfigStore.load();
         RouteConfigStore.RouteConfig old = oldRouteId.isBlank() ? null : findRoute(dimension, oldRouteId);
         if (!oldRouteId.isBlank() && old == null) throw new IOException("Selected route no longer exists.");
@@ -169,12 +183,11 @@ public final class AtcConfigurationNetworking {
                 throw new IOException("This transponder is already assigned to another route.");
         }
         if (old != null) {
-            java.util.Set<String> availableIds = TrackSectionRegistry.volumes(dimension).stream()
-                    .map(section -> section.sectionId().value()).collect(java.util.stream.Collectors.toSet());
             if (!availableIds.containsAll(old.sections) || !availableIds.contains(old.protectedSection)
                     || old.nextSection != null && !availableIds.contains(old.nextSection))
-                throw new IOException("Load every marker used by this route before editing it.");
+                throw new IOException("Every section used by the existing route must be available before editing it.");
         }
+
         String routeId = old == null ? "route-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20) : old.routeId;
         RouteConfigStore.RouteConfig config = new RouteConfigStore.RouteConfig(dimension, transponderId,
                 routeId, protectedSection, nextSection, sections, List.copyOf(conflicts), 0, 1, 2);
