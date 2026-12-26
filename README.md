@@ -2,6 +2,14 @@
 
 A server-authoritative ATC / transponder addon for the Minecraft Transit Railway 4 fork.
 
+## User guides / 使用说明 / 使用指南
+
+- [日本語：使い方](docs/使用方法.ja.md)
+- [English: User Guide](docs/usage.en.md)
+- [简体中文：使用说明](docs/使用说明.zh-CN.md)
+
+For installation, track-section and transponder setup, route configuration, vehicle signal profiles, troubleshooting, and downloadable build artifacts, see the guide for your language.
+
 ## Repository policy
 
 - The only development branch is main.
