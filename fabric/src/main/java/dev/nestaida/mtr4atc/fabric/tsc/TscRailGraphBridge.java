@@ -4,18 +4,19 @@ import dev.nestaida.mtr4atc.common.*;
 import org.mtr.core.data.Rail;
 import org.mtr.core.simulation.Simulator;
 
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 
 /**
- * Copies TSC's already-loaded, persisted rail graph. This class never accesses Minecraft worlds,
- * chunks, block states, or chunk-loading APIs.
+ * Copies TSC's already-loaded rail graph and RailMath centrelines. No Minecraft world,
+ * block-state, chunk lookup, or chunk-loading API is used here.
  */
 public final class TscRailGraphBridge {
     private static final int MAX_RAILS = 250_000;
+    private static final int MAX_GEOMETRY_SAMPLES = 256;
     private static final long REFRESH_NANOS = 1_000_000_000L;
     private static final Map<String, Published> PUBLISHED = new ConcurrentHashMap<>();
     private static final Map<String, AtomicLong> REVISIONS = new ConcurrentHashMap<>();
@@ -35,8 +36,10 @@ public final class TscRailGraphBridge {
             for (Rail rail : simulator.rails) {
                 if (!rail.isValid()) continue;
                 RailNodeId[] endpoints = parseEndpoints(rail.getHexId());
+                List<Vec3> geometry = sampleGeometry(rail, endpoints);
                 RailEdgeId id = RailEdgeId.of(endpoints[0], endpoints[1]);
-                edges.add(new RailGraphEdge(id, endpoints[0], endpoints[1], false, false, false));
+                edges.add(new RailGraphEdge(id, endpoints[0], endpoints[1],
+                        rail.isPlatform(), rail.isSiding(), false, geometry));
             }
             edges.sort(Comparator.comparing(edge -> edge.id().value()));
             String signature = signature(edges);
@@ -49,8 +52,31 @@ public final class TscRailGraphBridge {
             PUBLISHED.put(simulator.dimension, new Published(snapshot, now, ""));
         } catch (RuntimeException exception) {
             PUBLISHED.put(simulator.dimension, new Published(null, now,
-                    "TSC rail graph identity could not be decoded: " + exception.getMessage()));
+                    "TSC rail graph geometry could not be decoded: " + exception.getMessage()));
         }
+    }
+
+    private static List<Vec3> sampleGeometry(Rail rail, RailNodeId[] endpoints) {
+        double length = rail.railMath.getLength();
+        if (!Double.isFinite(length) || length <= 0) throw new IllegalArgumentException("Invalid TSC rail length");
+        int count = Math.max(2, Math.min(MAX_GEOMETRY_SAMPLES, (int) Math.ceil(length / 1.5) + 1));
+        List<Vec3> samples = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            double distance = length * i / (count - 1);
+            var position = rail.railMath.getPosition(distance, false);
+            samples.add(new Vec3(position.x(), position.y(), position.z()));
+        }
+        Vec3 firstNode = endpoints[0].center(), secondNode = endpoints[1].center();
+        if (distanceSquared(samples.get(0), secondNode) + distanceSquared(samples.get(samples.size() - 1), firstNode)
+                < distanceSquared(samples.get(0), firstNode) + distanceSquared(samples.get(samples.size() - 1), secondNode)) {
+            Collections.reverse(samples);
+        }
+        return List.copyOf(samples);
+    }
+
+    private static double distanceSquared(Vec3 a, Vec3 b) {
+        double dx = a.x() - b.x(), dy = a.y() - b.y(), dz = a.z() - b.z();
+        return dx * dx + dy * dy + dz * dz;
     }
 
     public static Optional<RailGraphSnapshot> snapshot(String dimension) {
@@ -82,7 +108,11 @@ public final class TscRailGraphBridge {
 
     private static String signature(List<RailGraphEdge> edges) {
         StringBuilder builder = new StringBuilder(edges.size() * 40);
-        for (RailGraphEdge edge : edges) builder.append(edge.id().value()).append(';');
+        for (RailGraphEdge edge : edges) {
+            builder.append(edge.id().value()).append(';');
+            for (Vec3 point : edge.geometry()) builder.append(point.x()).append(',')
+                    .append(point.y()).append(',').append(point.z()).append(';');
+        }
         return digest(builder.toString()) + ":" + edges.size();
     }
 
@@ -96,11 +126,6 @@ public final class TscRailGraphBridge {
     }
 
     private record Published(RailGraphSnapshot snapshot, long capturedAtNanos, String error) {
-        private String signature() {
-            if (snapshot == null) return "";
-            StringBuilder builder = new StringBuilder(snapshot.edges().size() * 40);
-            for (RailGraphEdge edge : snapshot.edges()) builder.append(edge.id().value()).append(';');
-            return digest(builder.toString()) + ":" + snapshot.edges().size();
-        }
+        private String signature() { return snapshot == null ? "" : TscRailGraphBridge.signature(new ArrayList<>(snapshot.edges())); }
     }
 }
