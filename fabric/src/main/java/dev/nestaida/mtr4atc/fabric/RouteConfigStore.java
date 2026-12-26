@@ -124,6 +124,9 @@ public final class RouteConfigStore {
         public int stop;
         public int caution;
         public int proceed;
+        public Boolean enabled = Boolean.TRUE;
+
+        public boolean isEnabled() { return enabled == null || enabled; }
 
         public RouteConfig() {}
         public RouteConfig(String dimension, String transponderId, String routeId, String protectedSection,
