@@ -18,6 +18,7 @@ public final class RailGraphSectionRuntime {
     private static final Map<String, CachedGeometry> GEOMETRIES = new ConcurrentHashMap<>();
     private static final Map<String, Set<BlockSectionId>> KNOWN_SECTION_IDS = new ConcurrentHashMap<>();
     private static final Map<String, String> ROUTE_SIGNATURES = new ConcurrentHashMap<>();
+    private static final Set<String> CUSTOM_ROUTE_OVERRIDES = ConcurrentHashMap.newKeySet();
 
     private RailGraphSectionRuntime() {}
 
@@ -69,7 +70,8 @@ public final class RailGraphSectionRuntime {
                     routes.unregister(routeId);
                     defaultConfigured = false;
                 }
-                boolean customBinding = !defaultConfigured && routes.isTransponderConfigured(anchor.transponderId);
+                boolean customBinding = !defaultConfigured && (routes.isTransponderConfigured(anchor.transponderId)
+                        || CUSTOM_ROUTE_OVERRIDES.contains(dimension + "#" + anchor.transponderId));
                 if (!defaultConfigured && !customBinding) {
                     try {
                         routes.register(anchor.transponderId,
@@ -277,12 +279,26 @@ public final class RailGraphSectionRuntime {
         }
     }
 
+    public static void setCustomRouteOverride(String dimension, String transponderId, boolean enabled) {
+        String key = dimension + "#" + transponderId;
+        if (enabled) CUSTOM_ROUTE_OVERRIDES.add(key);
+        else CUSTOM_ROUTE_OVERRIDES.remove(key);
+    }
+
+    public static void clearCustomRouteOverrides() { CUSTOM_ROUTE_OVERRIDES.clear(); }
+
     public static void invalidate(String dimension) {
         STORES.remove(dimension);
         GEOMETRIES.remove(dimension);
     }
 
-    public static void clear() { STORES.clear(); GEOMETRIES.clear(); KNOWN_SECTION_IDS.clear(); ROUTE_SIGNATURES.clear(); }
+    public static void clear() {
+        STORES.clear();
+        GEOMETRIES.clear();
+        KNOWN_SECTION_IDS.clear();
+        ROUTE_SIGNATURES.clear();
+        CUSTOM_ROUTE_OVERRIDES.clear();
+    }
 
     private record CachedStore(long loadedAtNanos, List<RailGraphSectionStore.Section> sections) {}
     private record CachedGeometry(long graphRevision, long storeLoadedAtNanos,
