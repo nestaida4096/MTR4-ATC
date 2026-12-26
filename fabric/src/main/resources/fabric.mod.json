@@ -4,12 +4,25 @@
   "version": "${version}",
   "name": "MTR4 ATC",
   "description": "Server-authoritative wayside block and integer transponder system for MTR4.",
-  "authors": ["nestaida4096"],
-  "contact": { "sources": "https://github.com/nestaida4096/MTR4-ATC" },
+  "authors": [
+    "nestaida4096"
+  ],
+  "contact": {
+    "sources": "https://github.com/nestaida4096/MTR4-ATC"
+  },
   "license": "MIT",
   "environment": "*",
-  "entrypoints": { "main": ["dev.nestaida.mtr4atc.fabric.Mtr4AtcFabric"] },
-  "mixins": ["mtr4_atc.mixins.json"],
+  "entrypoints": {
+    "main": [
+      "dev.nestaida.mtr4atc.fabric.Mtr4AtcFabric"
+    ],
+    "client": [
+      "dev.nestaida.mtr4atc.fabric.client.Mtr4AtcClient"
+    ]
+  },
+  "mixins": [
+    "mtr4_atc.mixins.json"
+  ],
   "depends": {
     "fabricloader": ">=0.16.0",
     "minecraft": "1.20.1",
