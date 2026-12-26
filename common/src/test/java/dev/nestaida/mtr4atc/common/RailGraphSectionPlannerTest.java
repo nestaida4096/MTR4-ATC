@@ -31,7 +31,7 @@ class RailGraphSectionPlannerTest {
     @Test void connectedSelectionGetsBoundaryAnchorsAndBranchWarning() {
         RailGraphSectionPlan plan = RailGraphSectionPlanner.plan(graph(), Set.of(ab, bc));
         assertEquals(2, plan.entryAnchors().size());
-        assertTrue(plan.warnings().stream().anyMatch(value -> value.contains("Branch boundary")));
+        assertTrue(plan.warnings().stream().anyMatch(value -> value.contains("multiple approach directions")));
         assertEquals(7, plan.graphRevision());
     }
 
@@ -48,6 +48,26 @@ class RailGraphSectionPlannerTest {
     @Test void staleSelectionIsRejected() {
         assertThrows(IllegalArgumentException.class,
                 () -> RailGraphSectionPlanner.plan(graph(), Set.of(RailEdgeId.of(new RailNodeId(1, 1, 1), new RailNodeId(2, 2, 2)))));
+    }
+
+
+    @Test void ambiguousBoundaryDoesNotReceiveAutomaticTransponder() {
+        RailNodeId x = new RailNodeId(100, 64, 0);
+        RailNodeId y = new RailNodeId(110, 64, 0);
+        RailNodeId left = new RailNodeId(90, 64, 0);
+        RailNodeId branch = new RailNodeId(100, 64, 10);
+        RailEdgeId selected = RailEdgeId.of(x, y);
+        RailGraphSnapshot branched = new RailGraphSnapshot("minecraft:overworld", 9, List.of(
+                new RailGraphEdge(selected, x, y, false, false, true),
+                new RailGraphEdge(RailEdgeId.of(x, left), x, left, false, false, true),
+                new RailGraphEdge(RailEdgeId.of(x, branch), x, branch, false, false, true),
+                new RailGraphEdge(RailEdgeId.of(y, c), y, c, false, false, true)));
+
+        RailGraphSectionPlan plan = RailGraphSectionPlanner.plan(branched, Set.of(selected));
+
+        assertEquals(1, plan.entryAnchors().size());
+        assertEquals(y, plan.entryAnchors().get(0).node());
+        assertTrue(plan.warnings().stream().anyMatch(value -> value.contains("multiple approach directions")));
     }
 
     @Test void duplicateSelectionIsRejected() {
