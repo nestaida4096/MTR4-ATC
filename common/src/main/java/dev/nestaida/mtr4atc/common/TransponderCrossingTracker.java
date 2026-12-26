@@ -16,6 +16,7 @@ public final class TransponderCrossingTracker {
     private final Map<String, Vec3> previousPositions = new HashMap<>();
     private final Map<String, Set<String>> insideByVehicle = new HashMap<>();
     private final Map<String, Set<String>> knownVolumesByVehicle = new HashMap<>();
+    private final Map<String, Long> lastSeenByVehicle = new HashMap<>();
 
     public List<TransponderCrossing> update(VehicleSnapshot snapshot, Collection<TransponderVolume> volumes) {
         if (!snapshot.onRoute()) {
@@ -25,6 +26,7 @@ public final class TransponderCrossingTracker {
 
         String vehicleKey = vehicleKey(snapshot.dimension(), snapshot.consistId());
         Vec3 current = new Vec3(snapshot.headX(), snapshot.headY(), snapshot.headZ());
+        lastSeenByVehicle.put(vehicleKey, snapshot.capturedAtNanos());
         Vec3 previous = previousPositions.put(vehicleKey, current);
         Set<String> inside = insideByVehicle.computeIfAbsent(vehicleKey, ignored -> new HashSet<>());
         Set<String> known = knownVolumesByVehicle.computeIfAbsent(vehicleKey, ignored -> new HashSet<>());
@@ -78,12 +80,30 @@ public final class TransponderCrossingTracker {
         previousPositions.remove(key);
         insideByVehicle.remove(key);
         knownVolumesByVehicle.remove(key);
+        lastSeenByVehicle.remove(key);
     }
 
     public void clear() {
         previousPositions.clear();
         insideByVehicle.clear();
         knownVolumesByVehicle.clear();
+        lastSeenByVehicle.clear();
+    }
+
+    /** Remove consists that stopped producing snapshots, e.g. after despawn or dimension change. */
+    public int expireStale(long nowNanos, long staleAfterNanos) {
+        if (staleAfterNanos < 1) throw new IllegalArgumentException("staleAfterNanos must be positive");
+        List<String> expired = lastSeenByVehicle.entrySet().stream()
+                .filter(entry -> nowNanos - entry.getValue() > staleAfterNanos)
+                .map(Map.Entry::getKey)
+                .toList();
+        expired.forEach(key -> {
+            previousPositions.remove(key);
+            insideByVehicle.remove(key);
+            knownVolumesByVehicle.remove(key);
+            lastSeenByVehicle.remove(key);
+        });
+        return expired.size();
     }
 
     public int trackedVehicleCount() {
