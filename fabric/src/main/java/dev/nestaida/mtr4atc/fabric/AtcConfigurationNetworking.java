@@ -364,26 +364,32 @@ public final class AtcConfigurationNetworking {
         String dimension = player.getServerWorld().getRegistryKey().getValue().toString();
         List<SectionVolume> blockSections = TrackSectionRegistry.volumes(dimension).stream().limit(4096).toList();
         Map<String, BlockPos> sectionPositions = new java.util.LinkedHashMap<>();
+        Map<String, Vec3> graphSectionPositions =
+                dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.graphSectionPositions(dimension);
+        graphSectionPositions.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
+            Vec3 point = entry.getValue();
+            sectionPositions.putIfAbsent(entry.getKey(),
+                    new BlockPos((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z())));
+        });
         for (SectionVolume section : blockSections) {
             sectionPositions.putIfAbsent(section.sectionId().value(),
                     new BlockPos((int) section.minX(), (int) section.minY(), (int) section.minZ()));
         }
-        Map<String, Vec3> graphSectionPositions =
-                dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.graphSectionPositions(dimension);
-        graphSectionPositions.forEach((id, point) -> sectionPositions.putIfAbsent(id,
-                new BlockPos((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z()))));
 
         Map<String, TransponderEntry> transponderEntries = new java.util.LinkedHashMap<>();
+        dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.virtualTransponderPositions(dimension)
+                .entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
+                    Vec3 point = entry.getValue();
+                    transponderEntries.putIfAbsent(entry.getKey(), new TransponderEntry(entry.getKey(),
+                            new BlockPos((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z())),
+                            0, true));
+                });
         for (TransponderVolume transponder : TransponderRegistry.volumes(dimension).stream().limit(4096).toList()) {
             transponderEntries.putIfAbsent(transponder.transponderId(), new TransponderEntry(
                     transponder.transponderId(),
                     new BlockPos((int) transponder.minX(), (int) transponder.minY(), (int) transponder.minZ()),
                     transponder.output().value(), false));
         }
-        dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.virtualTransponderPositions(dimension)
-                .forEach((id, point) -> transponderEntries.putIfAbsent(id, new TransponderEntry(id,
-                        new BlockPos((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z())),
-                        0, true)));
 
         List<RouteConfigStore.RouteConfig> routes;
         try {
