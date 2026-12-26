@@ -165,3 +165,27 @@ The server manifest maps exact resource-pack vehicle IDs to server-installed scr
 - The ground side sends an integer signal; the vehicle-side server script interprets it and determines the vehicle-specific response.
 - No client-side script or client packet can authoritatively create, alter or acknowledge ATC state.
 - Common logic is separated from loader/version adapters, and every declared compatibility target has independent build and integration validation.
+
+## Current implementation snapshot
+
+**Validation target:** MTR 4.0.5 Fabric / Minecraft 1.20.1 (Java 17). The published Fabric 4.0.5 + 1.20.1 release is the test dependency; the earlier 1.20.4 source checkout is not treated as evidence of 1.20.1 compatibility.
+
+Implemented on `main`:
+- Gradle multi-project skeleton with a loader-independent `common` module and a Fabric adapter module.
+- Shared signed 32-bit signal value model.
+- Ground-owned block-section state model and synchronized reservation/release primitive.
+- Ground-side wayside signal output model; the output is opaque and is not interpreted by common code.
+- Fabric transponder block and persistent block entity storing transponder ID and integer payload.
+- Operator-only `/mtr4atc signal <x> <y> <z> <integer>` command to configure the block payload.
+- Initial unit tests for reservations, occupancy, out-of-service handling and opaque integer output.
+- GitHub Actions workflow for shared tests and Fabric build.
+
+Not yet implemented or validated:
+- Live MTR4 vehicle detection and consist-to-car identity extraction on the server.
+- Crossing detection and delivery of the integer to a running vehicle instance.
+- Vehicle-ID-to-server-script manifest and script runtime.
+- Complete route topology, conflict/interlocking configuration and signal aspects.
+- Dedicated-server runtime test against the exact MTR 4.0.5 Fabric 1.20.1 artifact.
+- Additional loader/version adapters. Fabric 1.20.1 is the first validation adapter, not the only planned target.
+
+Do not treat the current prototype as a usable ATC installation yet. It is the first compilable implementation layer; the next milestone is to make the ground model and transponder operate against authoritative MTR4 server vehicle snapshots.
