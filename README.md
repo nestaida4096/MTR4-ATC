@@ -189,3 +189,10 @@ Not yet implemented or validated:
 - Additional loader/version adapters. Fabric 1.20.1 is the first validation adapter, not the only planned target.
 
 Do not treat the current prototype as a usable ATC installation yet. It is the first compilable implementation layer; the next milestone is to make the ground model and transponder operate against authoritative MTR4 server vehicle snapshots.
+
+
+## Exact MTR/TSC dependency investigation (2026-12-26)
+
+The upstream MTR source at commit 739dba44 declares the shaded dependency org.mtr:Transport-Simulation-Core:0.0.1. That checkout defaults to Minecraft 1.20.4, while the separately published Fabric 1.20.1 artifact is the selected runtime target. This identifies the dependency coordinate but does not yet prove that its 1.20.1 binary exposes the same APIs as the source checkout.
+
+The current public TSC master has moved to Java 21, so it is not a valid substitute for the older 0.0.1 dependency used by the MTR 4.0.5 build. Do not implement a vehicle adapter from current-master signatures. The next source-validation step is to obtain and inspect the exact 0.0.1 source/binary artifact, then verify Simulator, Siding, Vehicle and VehicleCar signatures before writing the hook.
