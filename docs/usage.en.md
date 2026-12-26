@@ -71,7 +71,7 @@ The server generates the internal route ID and preserves it when the route is ed
 
 Default aspect values are STOP=`0`, CAUTION=`1`, and PROCEED=`2`. On save, the server checks operator permission, marker existence and loaded state, protected/look-ahead membership, duplicate transponder bindings and conflicting route references. A route that currently holds a reservation cannot be edited or deleted; wait until its reservation is released.
 
-Select an existing route from the top selector to edit it. **Duplicate** creates a draft copy; choose a different transponder before saving it. **Preview** summarizes the selected route, and **Enable/Disable** changes its operating state. Delete is available from the same screen. A route with an active reservation cannot be edited, disabled or deleted. Only markers in the active dimension and currently loaded chunks are shown.
+Select an existing route from the top selector to edit it. **Duplicate** creates a draft copy; choose a different transponder before saving it. **Preview** summarizes the selected route, and **Enable/Disable** changes its operating state. The list distinguishes ready, waiting for unloaded markers, and disabled routes. Delete is available from the same screen. A route with an active reservation cannot be edited, disabled or deleted. Only markers in the active dimension and currently loaded chunks are shown.
 
 ## 6. Vehicle signal profiles
 ## 7. Vehicle signal profiles
