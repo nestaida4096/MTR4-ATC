@@ -167,8 +167,9 @@ public final class VehicleSnapshotBridge {
             ground.interlocking.register(id);
             ground.knownSections.add(id);
         }
+        Set<String> graphAvailable = RailGraphSectionRuntime.availableSectionIds(dimension);
         for (BlockSectionId id : ground.knownSections)
-            ground.interlocking.setAvailable(id, loaded.contains(id));
+            ground.interlocking.setAvailable(id, loaded.contains(id) || graphAvailable.contains(id.value()));
         ground.routes.register(transponderId, new GroundRoute(routeId, routeSections, conflicts),
                 protectedSection, nextSection, outputs);
     }
