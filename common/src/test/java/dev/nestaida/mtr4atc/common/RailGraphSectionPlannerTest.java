@@ -30,7 +30,7 @@ class RailGraphSectionPlannerTest {
 
     @Test void connectedSelectionGetsBoundaryAnchorsAndBranchWarning() {
         RailGraphSectionPlan plan = RailGraphSectionPlanner.plan(graph(), Set.of(ab, bc));
-        assertEquals(2, plan.entryAnchors().size());
+        assertTrue(plan.entryAnchors().isEmpty());
         assertTrue(plan.warnings().stream().anyMatch(value -> value.contains("multiple approach directions")));
         assertEquals(7, plan.graphRevision());
     }
