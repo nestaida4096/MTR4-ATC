@@ -163,28 +163,28 @@ public final class AtcConfigurationNetworking {
     }
 
     private static void sendSnapshot(ServerPlayerEntity player, String status) {
+        String dimension = player.getServerWorld().getRegistryKey().getValue().toString();
+        List<SectionVolume> sections = TrackSectionRegistry.volumes(dimension).stream().limit(4096).toList();
+        List<TransponderVolume> transponders = TransponderRegistry.volumes(dimension).stream().limit(4096).toList();
+        List<RouteConfigStore.RouteConfig> routes;
+        try {
+            routes = RouteConfigStore.load().stream().filter(route -> route.dimension.equals(dimension)).limit(256).toList();
+        } catch (IOException exception) {
+            routes = List.of();
+            status = "Could not read routes.json: " + safeMessage(exception);
+        }
         PacketByteBuf out = PacketByteBufs.create();
         out.writeString(status, 512);
-        String dimension = player.getServerWorld().getRegistryKey().getValue().toString();
-        List<SectionVolume> sections = TrackSectionRegistry.volumes(dimension);
         out.writeVarInt(sections.size());
         for (SectionVolume section : sections) {
             out.writeString(section.sectionId().value(), 128);
             out.writeBlockPos(new BlockPos((int) section.minX(), (int) section.minY(), (int) section.minZ()));
         }
-        List<TransponderVolume> transponders = TransponderRegistry.volumes(dimension);
         out.writeVarInt(transponders.size());
         for (TransponderVolume transponder : transponders) {
             out.writeString(transponder.transponderId(), 128);
             out.writeBlockPos(new BlockPos((int) transponder.minX(), (int) transponder.minY(), (int) transponder.minZ()));
             out.writeInt(transponder.output().value());
-        }
-        List<RouteConfigStore.RouteConfig> routes;
-        try {
-            routes = RouteConfigStore.load().stream().filter(route -> route.dimension.equals(dimension)).toList();
-        } catch (IOException exception) {
-            routes = List.of();
-            status = "Could not read routes.json: " + safeMessage(exception);
         }
         out.writeVarInt(routes.size());
         for (RouteConfigStore.RouteConfig route : routes) {
