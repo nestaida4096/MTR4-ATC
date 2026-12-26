@@ -32,6 +32,10 @@ public final class AtcConfigurationNetworking {
             BlockPos transponder = null, protectedMarker = null, nextMarker = null;
             List<BlockPos> sectionMarkers = new ArrayList<>();
             List<String> conflicts = new ArrayList<>();
+            if (action == 4) {
+                int markerCount = bounded(buf.readVarInt(), 2, MAX_SELECTIONS, "group marker count");
+                for (int i = 0; i < markerCount; i++) sectionMarkers.add(buf.readBlockPos());
+            }
             if (action == 1) {
                 transponder = buf.readBlockPos();
                 int sectionCount = bounded(buf.readVarInt(), 1, MAX_SELECTIONS, "section count");
@@ -69,6 +73,11 @@ public final class AtcConfigurationNetworking {
                 saveRoute(player, dimension, oldRouteId, transponderPos, sectionPositions,
                         protectedPos, nextPos, conflicts);
                 sendSnapshot(player, "Route saved.");
+                return;
+            }
+            if (action == 4) {
+                groupSectionMarkers(player, dimension, sectionPositions);
+                sendSnapshot(player, "Section markers grouped with a generated section ID.");
                 return;
             }
             if (action == 3) {
@@ -160,6 +169,29 @@ public final class AtcConfigurationNetworking {
             }
             throw new IOException("The route could not be activated; the previous configuration was restored where possible.", exception);
         }
+    }
+
+    private static void groupSectionMarkers(ServerPlayerEntity player, String dimension, List<BlockPos> positions) throws IOException {
+        if (positions.size() < 2 || positions.size() > MAX_SELECTIONS)
+            throw new IOException("Select at least two section markers.");
+        java.util.Set<BlockPos> uniquePositions = new java.util.HashSet<>(positions);
+        if (uniquePositions.size() != positions.size()) throw new IOException("A section marker was selected more than once.");
+        List<TrackSectionBlockEntity> markers = new ArrayList<>();
+        java.util.Set<String> oldIds = new java.util.HashSet<>();
+        for (BlockPos pos : positions) {
+            TrackSectionBlockEntity marker = loadedSection(player, pos);
+            markers.add(marker);
+            oldIds.add(marker.getSectionId());
+        }
+        for (RouteConfigStore.RouteConfig route : RouteConfigStore.load()) {
+            if (!route.dimension.equals(dimension)) continue;
+            boolean referenced = route.sections.stream().anyMatch(oldIds::contains)
+                    || oldIds.contains(route.protectedSection)
+                    || route.nextSection != null && oldIds.contains(route.nextSection);
+            if (referenced) throw new IOException("Edit or remove routes using these sections before grouping their markers.");
+        }
+        String generatedId = "sec-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+        for (TrackSectionBlockEntity marker : markers) marker.configure(generatedId);
     }
 
     private static void setRouteEnabled(ServerPlayerEntity player, String dimension, String routeId, boolean enabled) throws IOException {
