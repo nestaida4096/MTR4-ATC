@@ -17,6 +17,13 @@ public final class TransponderBlock extends Block implements BlockEntityProvider
     public TransponderBlock(Settings settings) { super(settings); }
 
     @Override
+    public void onBlockAdded(BlockState state, World world, BlockPos pos, BlockState oldState, boolean notify) {
+        super.onBlockAdded(state, world, pos, oldState, notify);
+        if (world instanceof ServerWorld serverWorld && world.getBlockEntity(pos) instanceof TransponderBlockEntity transponder)
+            TransponderRegistry.refresh(serverWorld, transponder);
+    }
+
+    @Override
     public BlockEntity createBlockEntity(BlockPos pos, BlockState state) {
         return new TransponderBlockEntity(pos, state);
     }
