@@ -2,11 +2,9 @@ package dev.nestaida.mtr4atc.fabric;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.command.CommandManager;
-import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
 
@@ -36,6 +34,6 @@ public final class TransponderCommands {
                                                             transponder.configure(transponder.getTransponderId(), value);
                                                             source.sendFeedback(() -> Text.literal("Transponder " + transponder.getTransponderId() + " at " + pos + " now transmits integer " + value), false);
                                                             return 1;
-                                                        })))))));
+                                                        }))))))));
     }
 }
