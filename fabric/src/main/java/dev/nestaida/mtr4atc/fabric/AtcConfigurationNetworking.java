@@ -176,6 +176,9 @@ public final class AtcConfigurationNetworking {
             throw new IOException("Select at least two section markers.");
         java.util.Set<BlockPos> uniquePositions = new java.util.HashSet<>(positions);
         if (uniquePositions.size() != positions.size()) throw new IOException("A section marker was selected more than once.");
+        long chunkKey = new net.minecraft.util.math.ChunkPos(positions.get(0)).toLong();
+        if (positions.stream().anyMatch(pos -> new net.minecraft.util.math.ChunkPos(pos).toLong() != chunkKey))
+            throw new IOException("For fail-safe chunk availability, grouped section markers must be in the same chunk.");
         List<TrackSectionBlockEntity> markers = new ArrayList<>();
         java.util.Set<String> oldIds = new java.util.HashSet<>();
         for (BlockPos pos : positions) {
