@@ -25,11 +25,11 @@ Example:
 /mtr4atc route east tp-east A C A,B - -1 2 3
 ```
 
-All section markers referenced by a route, its protected section and its look-ahead section must be loaded in the command's dimension when the route is configured. The protected section must be part of the reserved route; the look-ahead section must be outside it. CSV lists contain no spaces; use `-` for an empty conflict list or no look-ahead section. IDs are case-sensitive.
+The protected section must be part of the reserved route; the look-ahead section must be outside it. CSV lists contain no spaces; use `-` for an empty conflict list or no look-ahead section. IDs are case-sensitive. Route definitions are written to `config/mtr4-atc/routes.json`; they load automatically on server startup. Routes may be registered while chunks are unloaded, but their sections remain unavailable and reservation fails safely until section markers for those IDs are loaded. To replace a route or transponder binding, edit `routes.json` and restart the server.
 
 When the configured transponder is crossed, the server attempts to reserve the route for that runtime consist. A conflicting, occupied, unloaded or out-of-service route yields the configured STOP integer. An occupied/reserved look-ahead section yields CAUTION; otherwise a successfully reserved route yields PROCEED. Missing aspect mappings yield integer zero. The reservation is released after the consist has occupied the route and its complete tracked footprint has left all route sections. Reservations and occupancy are exclusively ground-owned.
 
-Route definitions are runtime configuration and are cleared when the server stops; reissue route commands after restart. The transponder's fallback integer is used when no route is bound to its ID.
+Route definitions persist in `config/mtr4-atc/routes.json`. The store is bounded to 256 KiB and 256 routes and validates IDs and section references before loading. The transponder's fallback integer is used when no route is bound to its ID.
 
 ## Build artifacts
 
