@@ -12,7 +12,8 @@ public record VehicleSnapshot(
         double headX,
         double headY,
         double headZ,
-        List<String> carVehicleIds
+        List<String> carVehicleIds,
+        long capturedAtNanos
 ) {
     public VehicleSnapshot {
         carVehicleIds = List.copyOf(carVehicleIds);
