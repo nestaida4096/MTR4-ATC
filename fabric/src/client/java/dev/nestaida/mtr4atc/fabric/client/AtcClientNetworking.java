@@ -43,6 +43,16 @@ public final class AtcClientNetworking {
         ClientPlayNetworking.send(REQUEST, buf);
     }
 
+    public static void refreshGraphPage(double centerX, double centerZ, double radius) {
+        if (!Double.isFinite(centerX) || !Double.isFinite(centerZ) || !Double.isFinite(radius)) return;
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeVarInt(6);
+        buf.writeDouble(centerX);
+        buf.writeDouble(centerZ);
+        buf.writeDouble(Math.max(64, Math.min(4096, radius)));
+        ClientPlayNetworking.send(REQUEST, buf);
+    }
+
     public static void save(String oldRouteId, BlockPos transponder, List<BlockPos> sections,
                             BlockPos protectedSection, BlockPos nextSection, List<String> conflicts) {
         PacketByteBuf buf = PacketByteBufs.create();
