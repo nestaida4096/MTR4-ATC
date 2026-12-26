@@ -116,3 +116,52 @@ MTR4's TSC Vehicle represents a complete running consist, while its immutableVeh
 ## Development status
 
 The repository was empty at initialization. This README records the initial architecture and the research gates; implementation should begin only after Phase 0 confirms the correct server-side integration point.
+
+## Confirmed system boundary and compatibility strategy
+
+### Multi-loader / multi-version
+
+This project is to be built as a multi-loader and multi-version codebase, not as a one-off build for the currently inspected MTR fork.
+
+- Keep ATC domain logic, integer signal definitions, script contracts, persistence formats and tests in loader-independent common modules.
+- Put Minecraft block registration, block entities, networking, lifecycle hooks and MTR/TSC adapters behind loader/version-specific modules.
+- Maintain an explicit compatibility matrix. Each target combination must compile and pass its adapter/integration tests against the matching MTR4 API; do not assume that a source-compatible MTR release guarantees binary compatibility.
+- Use version-specific source sets or adapter modules where APIs differ. Avoid scattering Minecraft/MTR version checks through common ATC logic.
+- The currently inspected MTR 4.0.5 / Minecraft 1.20.4 / TSC 0.0.1 combination is the first reference target, not the permanent limit of the project.
+
+### Ground-side ATC is authoritative and complete
+
+All railway-side logic is executed and owned by the ground system:
+
+- Track section / block occupancy detection and release.
+- Block reservation, route conflict checks and interlocking.
+- Wayside signal aspect calculation.
+- Transponder placement, detection range, direction and transmission timing.
+- Selection and transmission of the integer signal for the approaching vehicle.
+
+The ground system must not depend on a vehicle script to calculate occupancy, reserve blocks, decide signal aspects or enforce interlocking. Those are ground-side responsibilities.
+
+### Vehicle-side signal interpretation
+
+The vehicle receives the integer signal and interprets it in its own server-side vehicle script. The vehicle script owns the vehicle-specific response, such as mapping signal codes to target speed, permitted movement, warning, traction inhibit or braking behavior.
+
+The runtime contract is therefore deliberately small:
+
+1. Ground side detects the vehicle and determines the current wayside signal.
+2. Ground side transmits a signed 32-bit integer signal to that vehicle instance.
+3. The server dispatches the received value to the script selected by the vehicle's resource-pack vehicle ID.
+4. The vehicle script interprets the integer and updates that vehicle's control state through a constrained API.
+5. The vehicle script does not query or mutate ground-side block/interlocking state directly. Any required information must be encoded in the transmitted signal or in a separately versioned, explicitly permitted vehicle context.
+
+The same integer value may have different meanings for different vehicle families; therefore signal-code interpretation belongs to the vehicle script, while the ground side only selects the code according to the configured wayside system. A future shared signal-code profile may be provided as an optional convention, not as a hard-coded assumption.
+
+### Script identity and consists
+
+The server manifest maps exact resource-pack vehicle IDs to server-installed scripts. Runtime consist identity is used to distinguish simultaneously running instances, while resource vehicle IDs select the vehicle-specific interpreter. The consist-to-controller policy must be explicit and deterministic for mixed consists; it must not cause every carriage to run duplicate control logic. The initial candidate remains leading vehicle in the current direction of travel, with all car IDs and indexes exposed read-only to the selected script.
+
+### Updated acceptance criteria
+
+- Ground-side occupancy, block reservation, route interlocking and signal-aspect decisions are authoritative and complete without vehicle scripts.
+- The ground side sends an integer signal; the vehicle-side server script interprets it and determines the vehicle-specific response.
+- No client-side script or client packet can authoritatively create, alter or acknowledge ATC state.
+- Common logic is separated from loader/version adapters, and every declared compatibility target has independent build and integration validation.
