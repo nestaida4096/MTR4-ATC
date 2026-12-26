@@ -1,0 +1,208 @@
+package dev.nestaida.mtr4atc.fabric;
+
+import dev.nestaida.mtr4atc.fabric.tsc.VehicleSnapshotBridge;
+import dev.nestaida.mtr4atc.common.SectionVolume;
+import dev.nestaida.mtr4atc.common.TransponderVolume;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.network.PacketByteBuf;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/** Permission-checked, server-authoritative configuration protocol for the operator GUI. */
+public final class AtcConfigurationNetworking {
+    public static final Identifier REQUEST = Mtr4AtcFabric.id("config_request");
+    public static final Identifier RESPONSE = Mtr4AtcFabric.id("config_response");
+    private static final int MAX_SELECTIONS = 128;
+
+    private AtcConfigurationNetworking() {}
+
+    public static void register() {
+        ServerPlayNetworking.registerGlobalReceiver(REQUEST, (server, player, handler, buf, responseSender) -> {
+            int action = buf.readVarInt();
+            String oldRouteId = action == 1 ? buf.readString(128) : action == 2 ? buf.readString(128) : "";
+            BlockPos transponder = null, protectedMarker = null, nextMarker = null;
+            List<BlockPos> sectionMarkers = new ArrayList<>();
+            List<String> conflicts = new ArrayList<>();
+            if (action == 1) {
+                transponder = buf.readBlockPos();
+                int sectionCount = bounded(buf.readVarInt(), 1, MAX_SELECTIONS, "section count");
+                for (int i = 0; i < sectionCount; i++) sectionMarkers.add(buf.readBlockPos());
+                protectedMarker = buf.readBlockPos();
+                if (buf.readBoolean()) nextMarker = buf.readBlockPos();
+                int conflictCount = bounded(buf.readVarInt(), 0, MAX_SELECTIONS, "conflict count");
+                for (int i = 0; i < conflictCount; i++) conflicts.add(buf.readString(128));
+            }
+            BlockPos finalTransponder = transponder, finalProtected = protectedMarker, finalNext = nextMarker;
+            server.execute(() -> handle(player, action, oldRouteId, finalTransponder,
+                    sectionMarkers, finalProtected, finalNext, conflicts));
+        });
+    }
+
+    private static int bounded(int value, int min, int max, String label) {
+        if (value < min || value > max) throw new IllegalArgumentException("Invalid " + label);
+        return value;
+    }
+
+    private static void handle(ServerPlayerEntity player, int action, String oldRouteId,
+                               BlockPos transponderPos, List<BlockPos> sectionPositions,
+                               BlockPos protectedPos, BlockPos nextPos, List<String> conflicts) {
+        if (!player.hasPermissionLevel(2)) {
+            sendSnapshot(player, "Operator permission is required.");
+            return;
+        }
+        String dimension = player.getServerWorld().getRegistryKey().getValue().toString();
+        try {
+            if (action == 0) {
+                sendSnapshot(player, "Loaded current dimension.");
+                return;
+            }
+            if (action == 1) {
+                saveRoute(player, dimension, oldRouteId, transponderPos, sectionPositions,
+                        protectedPos, nextPos, conflicts);
+                sendSnapshot(player, "Route saved.");
+                return;
+            }
+            if (action == 2) {
+                RouteConfigStore.RouteConfig existing = findRoute(dimension, oldRouteId);
+                if (existing == null) throw new IOException("Selected route no longer exists.");
+                if (VehicleSnapshotBridge.isRouteActive(dimension, oldRouteId))
+                    throw new IOException("This route currently holds a reservation. Wait until it is released before deleting it.");
+                if (!RouteConfigStore.delete(dimension, oldRouteId)) throw new IOException("Route was not deleted.");
+                VehicleSnapshotBridge.removeRoute(dimension, oldRouteId);
+                sendSnapshot(player, "Route deleted.");
+                return;
+            }
+            throw new IOException("Unknown configuration action.");
+        } catch (Exception exception) {
+            Mtr4AtcFabric.LOGGER.warn("ATC GUI configuration rejected for {}: {}", player.getName().getString(), exception.getMessage());
+            sendSnapshot(player, "Rejected: " + safeMessage(exception));
+        }
+    }
+
+    private static void saveRoute(ServerPlayerEntity player, String dimension, String oldRouteId,
+                                  BlockPos transponderPos, List<BlockPos> sectionPositions,
+                                  BlockPos protectedPos, BlockPos nextPos, List<String> conflicts) throws IOException {
+        if (transponderPos == null || protectedPos == null || sectionPositions.isEmpty())
+            throw new IOException("Select a transponder, protected section and at least one route section.");
+        TransponderBlockEntity transponder = loadedTransponder(player, transponderPos);
+        String transponderId = transponder.getTransponderId();
+        List<String> sections = new ArrayList<>();
+        for (BlockPos pos : sectionPositions) {
+            TrackSectionBlockEntity marker = loadedSection(player, pos);
+            if (!sections.contains(marker.getSectionId())) sections.add(marker.getSectionId());
+        }
+        String protectedSection = loadedSection(player, protectedPos).getSectionId();
+        String nextSection = nextPos == null ? null : loadedSection(player, nextPos).getSectionId();
+        if (!sections.contains(protectedSection)) throw new IOException("The protected section must be included in the selected route.");
+        if (nextSection != null && sections.contains(nextSection)) throw new IOException("The look-ahead section must be outside the route.");
+        List<RouteConfigStore.RouteConfig> current = RouteConfigStore.load();
+        RouteConfigStore.RouteConfig old = oldRouteId.isBlank() ? null : findRoute(dimension, oldRouteId);
+        if (!oldRouteId.isBlank() && old == null) throw new IOException("Selected route no longer exists.");
+        if (old != null && VehicleSnapshotBridge.isRouteActive(dimension, oldRouteId))
+            throw new IOException("This route currently holds a reservation. Wait until it is released before editing it.");
+        for (String conflict : conflicts) {
+            if (conflict.equals(oldRouteId)) throw new IOException("A route cannot conflict with itself.");
+            if (current.stream().noneMatch(route -> route.dimension.equals(dimension) && route.routeId.equals(conflict)))
+                throw new IOException("A selected conflicting route no longer exists.");
+        }
+        for (RouteConfigStore.RouteConfig route : current) {
+            if (route.dimension.equals(dimension) && !route.routeId.equals(oldRouteId)
+                    && route.transponderId.equals(transponderId))
+                throw new IOException("This transponder is already assigned to another route.");
+        }
+        String routeId = old == null ? "route-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20) : old.routeId;
+        RouteConfigStore.RouteConfig config = new RouteConfigStore.RouteConfig(dimension, transponderId,
+                routeId, protectedSection, nextSection, sections, List.copyOf(conflicts), 0, 1, 2);
+        RouteConfigStore.upsert(config, old == null ? null : old.routeId);
+        try {
+            if (old != null) VehicleSnapshotBridge.removeRoute(dimension, old.routeId);
+            VehicleSnapshotBridge.configureRoute(dimension, transponderId, routeId,
+                    sections.stream().map(dev.nestaida.mtr4atc.common.BlockSectionId::new)
+                            .collect(java.util.stream.Collectors.toSet()),
+                    java.util.Set.copyOf(conflicts),
+                    new dev.nestaida.mtr4atc.common.BlockSectionId(protectedSection),
+                    nextSection == null ? null : new dev.nestaida.mtr4atc.common.BlockSectionId(nextSection),
+                    new dev.nestaida.mtr4atc.common.SignalOutputTable(java.util.Map.of(
+                            dev.nestaida.mtr4atc.common.SignalAspect.STOP, new dev.nestaida.mtr4atc.common.SignalValue(0),
+                            dev.nestaida.mtr4atc.common.SignalAspect.CAUTION, new dev.nestaida.mtr4atc.common.SignalValue(1),
+                            dev.nestaida.mtr4atc.common.SignalAspect.PROCEED, new dev.nestaida.mtr4atc.common.SignalValue(2))));
+        } catch (RuntimeException exception) {
+            if (old != null) {
+                try { RouteConfigStore.upsert(old, routeId); } catch (IOException rollback) { exception.addSuppressed(rollback); }
+            } else {
+                try { RouteConfigStore.delete(dimension, routeId); } catch (IOException rollback) { exception.addSuppressed(rollback); }
+            }
+            throw new IOException("The route could not be activated; the previous configuration was restored where possible.", exception);
+        }
+    }
+
+    private static TrackSectionBlockEntity loadedSection(ServerPlayerEntity player, BlockPos pos) throws IOException {
+        if (!player.getServerWorld().isChunkLoaded(pos)) throw new IOException("A selected track-section marker is no longer loaded.");
+        if (!(player.getServerWorld().getBlockEntity(pos) instanceof TrackSectionBlockEntity marker))
+            throw new IOException("A selected track-section marker no longer exists.");
+        return marker;
+    }
+
+    private static TransponderBlockEntity loadedTransponder(ServerPlayerEntity player, BlockPos pos) throws IOException {
+        if (!player.getServerWorld().isChunkLoaded(pos)) throw new IOException("A selected transponder is no longer loaded.");
+        if (!(player.getServerWorld().getBlockEntity(pos) instanceof TransponderBlockEntity marker))
+            throw new IOException("A selected transponder no longer exists.");
+        return marker;
+    }
+
+    private static RouteConfigStore.RouteConfig findRoute(String dimension, String routeId) throws IOException {
+        return RouteConfigStore.load().stream().filter(route -> route.dimension.equals(dimension)
+                && route.routeId.equals(routeId)).findFirst().orElse(null);
+    }
+
+    private static void sendSnapshot(ServerPlayerEntity player, String status) {
+        PacketByteBuf out = PacketByteBufs.create();
+        out.writeString(status, 512);
+        String dimension = player.getServerWorld().getRegistryKey().getValue().toString();
+        List<SectionVolume> sections = TrackSectionRegistry.volumes(dimension);
+        out.writeVarInt(sections.size());
+        for (SectionVolume section : sections) {
+            out.writeString(section.sectionId().value(), 128);
+            out.writeBlockPos(new BlockPos((int) section.minX(), (int) section.minY(), (int) section.minZ()));
+        }
+        List<TransponderVolume> transponders = TransponderRegistry.volumes(dimension);
+        out.writeVarInt(transponders.size());
+        for (TransponderVolume transponder : transponders) {
+            out.writeString(transponder.transponderId(), 128);
+            out.writeBlockPos(new BlockPos((int) transponder.minX(), (int) transponder.minY(), (int) transponder.minZ()));
+            out.writeInt(transponder.output().value());
+        }
+        List<RouteConfigStore.RouteConfig> routes;
+        try {
+            routes = RouteConfigStore.load().stream().filter(route -> route.dimension.equals(dimension)).toList();
+        } catch (IOException exception) {
+            routes = List.of();
+            status = "Could not read routes.json: " + safeMessage(exception);
+        }
+        out.writeVarInt(routes.size());
+        for (RouteConfigStore.RouteConfig route : routes) {
+            out.writeString(route.routeId, 128);
+            out.writeString(route.transponderId, 128);
+            out.writeString(route.protectedSection, 128);
+            out.writeBoolean(route.nextSection != null);
+            if (route.nextSection != null) out.writeString(route.nextSection, 128);
+            out.writeVarInt(route.sections.size());
+            route.sections.forEach(id -> out.writeString(id, 128));
+            out.writeVarInt(route.conflicts.size());
+            route.conflicts.forEach(id -> out.writeString(id, 128));
+        }
+        ServerPlayNetworking.send(player, RESPONSE, out);
+    }
+
+    private static String safeMessage(Exception exception) {
+        String message = exception.getMessage();
+        return message == null || message.isBlank() ? exception.getClass().getSimpleName() : message;
+    }
+}
