@@ -443,14 +443,14 @@ public final class AtcConfigurationNetworking {
             List<RailGraphEdge> visibleEdges = graph.edges().stream()
                     .filter(edge -> horizontalDistanceSquared(edge, pageCenterX, pageCenterZ) <= pageRadius * pageRadius)
                     .sorted(java.util.Comparator.comparing(edge -> edge.id().value()))
-                    .limit(8193).toList();
-            boolean truncated = visibleEdges.size() > 8192;
-            if (truncated) visibleEdges = visibleEdges.subList(0, 8192);
+                    .limit(4097).toList();
+            boolean truncated = visibleEdges.size() > 4096;
+            if (truncated) visibleEdges = visibleEdges.subList(0, 4096);
             out.writeBoolean(truncated);
             out.writeVarInt(visibleEdges.size());
             for (RailGraphEdge edge : visibleEdges) {
                 out.writeString(edge.id().value(), 256);
-                int sampleCount = Math.min(6, edge.geometry().size());
+                int sampleCount = Math.min(4, edge.geometry().size());
                 out.writeVarInt(sampleCount);
                 for (int i = 0; i < sampleCount; i++) {
                     int index = sampleCount == 1 ? 0 : (int) Math.round((double) i * (edge.geometry().size() - 1) / (sampleCount - 1));
