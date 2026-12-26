@@ -16,6 +16,7 @@ public final class RailGraphSectionRuntime {
     private static final long STORE_REFRESH_NANOS = 1_000_000_000L;
     private static final Map<String, CachedStore> STORES = new ConcurrentHashMap<>();
     private static final Map<String, Set<BlockSectionId>> KNOWN_SECTION_IDS = new ConcurrentHashMap<>();
+    private static final Map<String, String> ROUTE_SIGNATURES = new ConcurrentHashMap<>();
 
     private RailGraphSectionRuntime() {}
 
@@ -87,20 +88,34 @@ public final class RailGraphSectionRuntime {
                 Vec3 approach = externalApproachPoint(graph, selectedEdges, node);
                 if (approach == null) continue;
                 String routeId = routeId(stored.sectionId, anchor.transponderId);
+                BlockSectionId nextSection = nextSection(graph, stored, anchor, sectionByEdge);
+                String routeSignature = nextSection == null ? "-" : nextSection.value();
+                String previousSignature = ROUTE_SIGNATURES.get(routeId);
+                if (routes.isConfigured(routeId) && previousSignature != null
+                        && !previousSignature.equals(routeSignature)) {
+                    if (routes.isActive(routeId)) {
+                        interlocking.setAvailable(sectionId, false);
+                        continue;
+                    }
+                    routes.unregister(routeId);
+                }
                 if (!routes.isConfigured(routeId)) {
                     try {
                         routes.register(anchor.transponderId,
                                 new GroundRoute(routeId, Set.of(sectionId), Set.of()),
-                                sectionId, nextSection(graph, stored, anchor, sectionByEdge),
+                                sectionId, nextSection,
                                 new SignalOutputTable(Map.of(
                                         SignalAspect.STOP, new SignalValue(0),
                                         SignalAspect.CAUTION, new SignalValue(1),
                                         SignalAspect.PROCEED, new SignalValue(2))));
+                        ROUTE_SIGNATURES.put(routeId, routeSignature);
                     } catch (IllegalArgumentException exception) {
                         Mtr4AtcFabric.LOGGER.warn("Could not activate graph ATC entry {}: {}",
                                 anchor.transponderId, exception.getMessage());
                         continue;
                     }
+                } else {
+                    ROUTE_SIGNATURES.putIfAbsent(routeId, routeSignature);
                 }
                 double radius = 0.8;
                 virtualTransponders.add(new TransponderVolume(dimension, anchor.transponderId,
@@ -190,7 +205,7 @@ public final class RailGraphSectionRuntime {
         }
     }
 
-    public static void clear() { STORES.clear(); KNOWN_SECTION_IDS.clear(); }
+    public static void clear() { STORES.clear(); KNOWN_SECTION_IDS.clear(); ROUTE_SIGNATURES.clear(); }
 
     private record CachedStore(long loadedAtNanos, List<RailGraphSectionStore.Section> sections) {}
 }
