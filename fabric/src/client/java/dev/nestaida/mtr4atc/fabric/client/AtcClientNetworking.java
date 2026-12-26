@@ -78,6 +78,7 @@ public final class AtcClientNetworking {
         for (int i = 0; i < routeCount; i++) {
             String id = buf.readString(128);
             boolean enabled = buf.readBoolean();
+            boolean ready = buf.readBoolean();
             String transponder = buf.readString(128), protectedSection = buf.readString(128);
             String next = buf.readBoolean() ? buf.readString(128) : null;
             int count = bounded(buf.readVarInt(), 1, 128);
@@ -86,7 +87,7 @@ public final class AtcClientNetworking {
             int conflictCount = bounded(buf.readVarInt(), 0, 128);
             List<String> conflicts = new ArrayList<>();
             for (int j = 0; j < conflictCount; j++) conflicts.add(buf.readString(128));
-            routes.add(new Route(id, enabled, transponder, protectedSection, next, routeSections, conflicts));
+            routes.add(new Route(id, enabled, ready, transponder, protectedSection, next, routeSections, conflicts));
         }
         return new Snapshot(status, sections, transponders, routes);
     }
@@ -98,7 +99,7 @@ public final class AtcClientNetworking {
 
     public record Marker(String sectionId, BlockPos pos) {}
     public record Transponder(String id, BlockPos pos, int fallback) {}
-    public record Route(String id, boolean enabled, String transponderId, String protectedSection, String nextSection,
+    public record Route(String id, boolean enabled, boolean ready, String transponderId, String protectedSection, String nextSection,
                         List<String> sections, List<String> conflicts) {}
     public record Snapshot(String status, List<Marker> sections, List<Transponder> transponders, List<Route> routes) {}
 }
