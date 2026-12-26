@@ -205,22 +205,6 @@ public final class AtcConfigurationNetworking {
         RailGraphSectionStore.save(plan);
     }
 
-    private static void saveGraphSection(String dimension, long requestedRevision, List<String> selectedEdgeIds) throws IOException {
-        RailGraphSnapshot graph = TscRailGraphBridge.snapshot(dimension)
-                .orElseThrow(() -> new IOException(TscRailGraphBridge.status(dimension)));
-        if (graph.revision() != requestedRevision) throw new IOException("Rail graph changed; refresh and select rails again.");
-        List<RailEdgeId> selected = new ArrayList<>();
-        try {
-            for (String value : selectedEdgeIds) selected.add(RailEdgeId.parse(value));
-        } catch (IllegalArgumentException exception) {
-            throw new IOException("Invalid rail edge selection.", exception);
-        }
-        RailGraphSectionPlan plan;
-        try { plan = RailGraphSectionPlanner.plan(graph, selected); }
-        catch (IllegalArgumentException exception) { throw new IOException(exception.getMessage(), exception); }
-        RailGraphSectionStore.save(plan);
-    }
-
     private static void groupSectionMarkers(ServerPlayerEntity player, String dimension, List<BlockPos> positions) throws IOException {
         if (positions.size() < 2 || positions.size() > MAX_SELECTIONS)
             throw new IOException("Select at least two section markers.");
