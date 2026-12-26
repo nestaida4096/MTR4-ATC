@@ -2,6 +2,8 @@ package dev.nestaida.mtr4atc.fabric;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import dev.nestaida.mtr4atc.fabric.tsc.VehicleSnapshotBridge;
 import net.minecraft.block.AbstractBlock;
 import net.minecraft.block.Block;
 import net.minecraft.item.BlockItem;
@@ -34,6 +36,7 @@ public final class Mtr4AtcFabric implements ModInitializer {
     public void onInitialize() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 TransponderCommands.register(dispatcher));
+        ServerTickEvents.END_SERVER_TICK.register(server -> VehicleSnapshotBridge.drainOnServerThread());
         LOGGER.info("MTR4-ATC initialized: ground-side transponder prototype loaded");
     }
 
