@@ -7,6 +7,7 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.BlockEntityTicker;
 import net.minecraft.block.entity.BlockEntityType;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.BlockView;
 import net.minecraft.world.World;
@@ -22,6 +23,14 @@ public final class TransponderBlock extends Block implements BlockEntityProvider
 
     @Override
     public BlockRenderType getRenderType(BlockState state) { return BlockRenderType.MODEL; }
+
+    @Override
+    public void onStateReplaced(BlockState state, World world, BlockPos pos, BlockState newState, boolean moved) {
+        if (!state.isOf(newState.getBlock()) && world instanceof ServerWorld serverWorld) {
+            TransponderRegistry.remove(serverWorld, pos);
+        }
+        super.onStateReplaced(state, world, pos, newState, moved);
+    }
 
     @Override
     @Nullable

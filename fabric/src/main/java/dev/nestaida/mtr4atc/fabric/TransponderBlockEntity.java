@@ -3,6 +3,7 @@ package dev.nestaida.mtr4atc.fabric;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 
 public final class TransponderBlockEntity extends BlockEntity {
@@ -17,10 +18,12 @@ public final class TransponderBlockEntity extends BlockEntity {
     public String getTransponderId() { return transponderId; }
 
     public void configure(String id, int value) {
+        if (id == null || id.isBlank()) throw new IllegalArgumentException("transponder id must not be blank");
         this.transponderId = id;
         this.signalValue = value;
         markDirty();
-        if (world != null && !world.isClient) {
+        if (world instanceof ServerWorld serverWorld) {
+            TransponderRegistry.refresh(serverWorld, this);
             world.updateListeners(pos, getCachedState(), getCachedState(), 3);
         }
     }
