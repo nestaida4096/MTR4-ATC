@@ -40,7 +40,9 @@ public final class TransponderBlockEntity extends BlockEntity {
     public void readNbt(NbtCompound nbt) {
         super.readNbt(nbt);
         signalValue = nbt.getInt("SignalValue");
-        if (nbt.contains("TransponderId")) transponderId = nbt.getString("TransponderId");
-        else transponderId = "tp-" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        String storedId = nbt.contains("TransponderId") ? nbt.getString("TransponderId") : "";
+        transponderId = storedId.isBlank() || storedId.equals("default")
+                ? "tp-" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16)
+                : storedId;
     }
 }
