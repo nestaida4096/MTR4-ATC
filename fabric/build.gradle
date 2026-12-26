@@ -37,3 +37,102 @@ java {
 jar {
     from('LICENSE') { rename { "${it}_${project.base.archivesName.get()}" } }
 }
+
+// Inspect the exact MTR artifact resolved by Loom, rather than inferring its
+// embedded TSC bytecode level from the upstream source build configuration.
+tasks.register('inspectMtrBinary') {
+    group = 'verification'
+    description = 'Reports the resolved MTR/TSC binary identity, bytecode levels and API signatures.'
+
+    doLast {
+        def compileClasspath = configurations.findByName('modCompileClasspath')
+        if (compileClasspath == null) {
+            throw new GradleException("Loom configuration 'modCompileClasspath' was not found. Available configurations: ${configurations.names.sort()}")
+        }
+
+        def artifact = compileClasspath.resolvedConfiguration.resolvedArtifacts.find {
+            it.moduleVersion.id.group == 'maven.modrinth' &&
+                it.name == 'XKPAmI6u' &&
+                it.moduleVersion.id.version == project.mtr_modrinth_version
+        }
+        if (artifact == null) {
+            throw new GradleException("Could not resolve maven.modrinth:XKPAmI6u:${project.mtr_modrinth_version} from modCompileClasspath")
+        }
+
+        def jarFile = artifact.file
+        if (!jarFile.isFile()) {
+            throw new GradleException("Resolved MTR artifact does not exist: ${jarFile}")
+        }
+
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+        jarFile.withInputStream { input ->
+            byte[] buffer = new byte[65536]
+            int count
+            while ((count = input.read(buffer)) > 0) {
+                digest.update(buffer, 0, count)
+            }
+        }
+        def sha256 = digest.digest().collect { String.format('%02x', it & 0xff) }.join()
+        println "MTR_ARTIFACT=${jarFile.name}"
+        println "MTR_ARTIFACT_PATH=${jarFile.absolutePath}"
+        println "MTR_ARTIFACT_SHA256=${sha256}"
+
+        def requiredClasses = [
+            'org/mtr/core/simulation/Simulator.class',
+            'org/mtr/core/data/Siding.class',
+            'org/mtr/core/data/Vehicle.class',
+            'org/mtr/core/data/VehicleExtraData.class',
+            'org/mtr/core/data/VehicleCar.class'
+        ]
+        def classVersions = [:]
+        def missing = []
+        new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+            requiredClasses.each { entryName ->
+                def entry = zip.getEntry(entryName)
+                if (entry == null) {
+                    missing << entryName
+                } else {
+                    zip.getInputStream(entry).withCloseable { stream ->
+                        byte[] header = new byte[8]
+                        int read = stream.read(header)
+                        if (read != 8 || header[0] != (byte)0xCA || header[1] != (byte)0xFE ||
+                            header[2] != (byte)0xBA || header[3] != (byte)0xBE) {
+                            throw new GradleException("Invalid class file header: ${entryName}")
+                        }
+                        int major = ((header[6] & 0xff) << 8) | (header[7] & 0xff)
+                        classVersions[entryName] = major
+                        println "CLASS_MAJOR=${major} CLASS=${entryName}"
+                    }
+                }
+            }
+        }
+
+        if (!missing.isEmpty()) {
+            throw new GradleException("Expected TSC classes were not found in the resolved MTR jar: ${missing.join(', ')}")
+        }
+
+        def highestMajor = classVersions.values().max()
+        println "TSC_HIGHEST_CLASS_MAJOR=${highestMajor}"
+        println "JAVA_17_MAX_CLASS_MAJOR=61"
+        if (highestMajor > 61) {
+            throw new GradleException("The resolved MTR/TSC classes require class-file major ${highestMajor}; Java 17 supports at most 61. Do not ship this adapter with a Java 17 runtime.")
+        }
+
+        def javap = new File(System.getProperty('java.home'), 'bin/javap')
+        if (!javap.isFile()) {
+            throw new GradleException("javap was not found at ${javap}")
+        }
+        [
+            'org.mtr.core.simulation.Simulator',
+            'org.mtr.core.data.Siding',
+            'org.mtr.core.data.Vehicle',
+            'org.mtr.core.data.VehicleExtraData',
+            'org.mtr.core.data.VehicleCar'
+        ].each { className ->
+            println "===== JAVAP ${className} ====="
+            project.exec {
+                commandLine javap.absolutePath, '-classpath', jarFile.absolutePath, '-p', className
+            }
+        }
+    }
+}
