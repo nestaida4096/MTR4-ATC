@@ -158,7 +158,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
     }
 
     private String routeLabel(AtcClientNetworking.Route route) {
-        return "進路 " + (snapshot.routes().indexOf(route) + 1) + (route.enabled() ? "（有効）" : "（停止）") + " — " + route.sections().size() + "区間";
+        return "進路 " + (snapshot.routes().indexOf(route) + 1) + (route.enabled() ? (route.ready() ? "（稼働可能）" : "（マーカー待機）") : "（停止）") + " — " + route.sections().size() + "区間";
     }
 
     private String sectionLabel(String id) {
@@ -334,7 +334,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
             return;
         }
         AtcClientNetworking.Route route = snapshot.routes().get(index);
-        component("status").setText((route.enabled() ? "有効" : "停止中")
+        component("status").setText((route.enabled() ? (route.ready() ? "稼働可能" : "マーカー待機") : "停止中")
                 + " / 区間 " + route.sections().size()
                 + " / 保護 " + sectionLabel(route.protectedSection())
                 + " / 前方 " + (route.nextSection() == null ? "なし" : sectionLabel(route.nextSection()))
