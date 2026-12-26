@@ -7,21 +7,28 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** Minimal ground-side block reservation model; all methods are synchronized. */
+/** Ground-side section occupancy and route locking. Vehicle scripts never own this state. */
 public final class GroundInterlocking {
     private final Map<BlockSectionId, GroundBlockSection> sections = new HashMap<>();
-    private final Map<String, Set<BlockSectionId>> conflictingRoutes = new HashMap<>();
+    private final Map<String, GroundRoute> routes = new HashMap<>();
+    private final Map<String, UUID> activeRoutes = new HashMap<>();
 
     public synchronized void register(BlockSectionId id) {
         sections.putIfAbsent(id, new GroundBlockSection(id, BlockSectionState.CLEAR, null));
     }
 
+    public synchronized void registerRoute(GroundRoute route) {
+        if (routes.containsKey(route.id())) {
+            throw new IllegalArgumentException("Route already registered: " + route.id());
+        }
+        for (BlockSectionId sectionId : route.sections()) require(sectionId);
+        routes.put(route.id(), route);
+    }
+
     public synchronized void setOccupied(BlockSectionId id, boolean occupied) {
         GroundBlockSection current = require(id);
         if (current.state() == BlockSectionState.OUT_OF_SERVICE) return;
-        if (current.state() == BlockSectionState.RESERVED && occupied) {
-            sections.put(id, new GroundBlockSection(id, BlockSectionState.OCCUPIED, null));
-        } else if (occupied) {
+        if (occupied) {
             sections.put(id, new GroundBlockSection(id, BlockSectionState.OCCUPIED, null));
         } else if (current.state() == BlockSectionState.OCCUPIED) {
             sections.put(id, new GroundBlockSection(id, BlockSectionState.CLEAR, null));
@@ -31,20 +38,36 @@ public final class GroundInterlocking {
     public synchronized boolean reserve(Collection<BlockSectionId> route, UUID vehicleInstanceId) {
         if (route.isEmpty()) return false;
         Set<BlockSectionId> unique = new HashSet<>(route);
-        for (BlockSectionId id : unique) {
-            GroundBlockSection section = require(id);
-            if (section.state() == BlockSectionState.OUT_OF_SERVICE || section.state() == BlockSectionState.OCCUPIED) return false;
-            if (section.state() == BlockSectionState.RESERVED && !vehicleInstanceId.equals(section.reservationOwner())) return false;
-        }
+        if (!canReserveSections(unique, vehicleInstanceId)) return false;
         for (BlockSectionId id : unique) {
             sections.put(id, new GroundBlockSection(id, BlockSectionState.RESERVED, vehicleInstanceId));
         }
         return true;
     }
 
+    public synchronized boolean reserveRoute(String routeId, UUID vehicleInstanceId) {
+        GroundRoute route = routes.get(routeId);
+        if (route == null) throw new IllegalArgumentException("Unknown route: " + routeId);
+
+        for (Map.Entry<String, UUID> active : activeRoutes.entrySet()) {
+            if (!vehicleInstanceId.equals(active.getValue()) && conflicts(route, routes.get(active.getKey()))) {
+                return false;
+            }
+        }
+        if (!canReserveSections(route.sections(), vehicleInstanceId)) return false;
+
+        for (BlockSectionId id : route.sections()) {
+            sections.put(id, new GroundBlockSection(id, BlockSectionState.RESERVED, vehicleInstanceId));
+        }
+        activeRoutes.put(routeId, vehicleInstanceId);
+        return true;
+    }
+
     public synchronized void release(UUID vehicleInstanceId) {
-        sections.replaceAll((id, section) -> section.state() == BlockSectionState.RESERVED && vehicleInstanceId.equals(section.reservationOwner())
-                ? new GroundBlockSection(id, BlockSectionState.CLEAR, null) : section);
+        sections.replaceAll((id, section) ->
+                section.state() == BlockSectionState.RESERVED && vehicleInstanceId.equals(section.reservationOwner())
+                        ? new GroundBlockSection(id, BlockSectionState.CLEAR, null) : section);
+        activeRoutes.entrySet().removeIf(entry -> vehicleInstanceId.equals(entry.getValue()));
     }
 
     public synchronized GroundBlockSection get(BlockSectionId id) { return require(id); }
@@ -54,6 +77,19 @@ public final class GroundInterlocking {
         sections.put(id, disabled
                 ? new GroundBlockSection(id, BlockSectionState.OUT_OF_SERVICE, null)
                 : new GroundBlockSection(id, BlockSectionState.CLEAR, null));
+    }
+
+    private boolean canReserveSections(Collection<BlockSectionId> ids, UUID owner) {
+        for (BlockSectionId id : ids) {
+            GroundBlockSection section = require(id);
+            if (section.state() == BlockSectionState.OUT_OF_SERVICE || section.state() == BlockSectionState.OCCUPIED) return false;
+            if (section.state() == BlockSectionState.RESERVED && !owner.equals(section.reservationOwner())) return false;
+        }
+        return true;
+    }
+
+    private boolean conflicts(GroundRoute left, GroundRoute right) {
+        return left.conflictingRouteIds().contains(right.id()) || right.conflictingRouteIds().contains(left.id());
     }
 
     private GroundBlockSection require(BlockSectionId id) {
