@@ -238,7 +238,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
 
     private void setSelected(String id, int index) {
         UiNode node = component(id);
-        if (node != null && index >= 0 && index < node.children().size()) node.selectedIndex(index);
+        if (node != null && (index == -1 || index >= 0 && index < node.children().size())) node.selectedIndex(index);
     }
 
     private void selectRouteById(String id) {
