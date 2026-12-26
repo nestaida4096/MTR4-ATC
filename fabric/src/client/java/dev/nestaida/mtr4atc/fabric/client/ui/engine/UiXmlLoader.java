@@ -1,7 +1,7 @@
 package dev.nestaida.mtr4atc.fabric.client.ui.engine;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.util.Identifier;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -17,9 +17,9 @@ import java.io.InputStream;
 /** Secure XML-to-component-tree loader using the MGSA UI definition format. */
 public final class UiXmlLoader {
     private UiXmlLoader() {}
-    public static UiNode load(Minecraft client,ResourceLocation id){
+    public static UiNode load(MinecraftClient client,Identifier id){
         if(client==null||id==null)throw new IllegalArgumentException("Minecraft and resource id are required");
-        try(InputStream input=client.getResourceManager().open(id)){return load(input);}
+        try(InputStream input=client.getResourceManager().getResource(id).orElseThrow().getInputStream()){return load(input);}
         catch(IOException e){throw new IllegalArgumentException("Could not open UI resource: "+id,e);}
     }
     public static UiNode load(InputStream input){
