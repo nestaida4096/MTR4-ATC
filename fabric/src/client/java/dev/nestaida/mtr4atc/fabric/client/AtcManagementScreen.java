@@ -52,9 +52,12 @@ public final class AtcManagementScreen extends UiEngineScreen {
         root.add(list);
         UiNode actions = node(UiNode.Kind.ROW, "actions", "", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 22).gap(4);
         actions.add(button("refresh", "更新", 52));
-        actions.add(button("new", "新規", 48));\n        actions.add(button("duplicate", "複製", 48));
+        actions.add(button("new", "新規", 48));
+        actions.add(button("duplicate", "複製", 48));
         actions.add(button("save", "保存", 48));
-        actions.add(button("delete", "削除", 48));\n        actions.add(button("toggle", "停止/有効", 58));\n        actions.add(button("preview", "概要", 48));
+        actions.add(button("delete", "削除", 48));
+        actions.add(button("toggle", "停止/有効", 58));
+        actions.add(button("preview", "概要", 48));
         actions.add(node(UiNode.Kind.SPACER, "action-spacer", "", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 1));
         actions.add(button("close", "閉じる", 56));
         root.add(actions);
@@ -80,9 +83,12 @@ public final class AtcManagementScreen extends UiEngineScreen {
     @Override
     protected void onUiReady() {
         bindClick("refresh", AtcClientNetworking::refresh);
-        bindClick("new", this::newRoute);\n        bindClick("duplicate", this::duplicateRoute);
+        bindClick("new", this::newRoute);
+        bindClick("duplicate", this::duplicateRoute);
         bindClick("save", this::saveRoute);
-        bindClick("delete", this::deleteRoute);\n        bindClick("toggle", this::toggleRoute);\n        bindClick("preview", this::previewRoute);
+        bindClick("delete", this::deleteRoute);
+        bindClick("toggle", this::toggleRoute);
+        bindClick("preview", this::previewRoute);
         bindClick("close", () -> MinecraftClient.getInstance().setScreen(null));
         bindClick("route-select", this::loadSelectedRoute);
         AtcClientNetworking.listen(this::onSnapshot);
