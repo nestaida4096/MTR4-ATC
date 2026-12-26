@@ -1,7 +1,7 @@
 package dev.nestaida.mtr4atc.fabric.client.ui.engine;
 
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gui.DrawContext;
 import java.util.List;
 import java.util.Map;
 
@@ -12,7 +12,7 @@ public final class UiRenderer {
     public UiRenderer(UiTheme theme){setTheme(theme);}
     public void setTheme(UiTheme theme){this.theme=theme==null?UiTheme.DEFAULT:theme;}
 
-    public void render(GuiGraphics g,Font font,UiNode root,Map<UiNode,UiRect> bounds,
+    public void render(DrawContext g,TextRenderer font,UiNode root,Map<UiNode,UiRect> bounds,
                        double mouseX,double mouseY,UiNode focused){
         renderNode(g,font,root,bounds,mouseX,mouseY,focused,null);
         UiRect viewport=bounds.get(root);
@@ -29,7 +29,7 @@ public final class UiRenderer {
                 centered(g,font,node.text(),r,node.enabled()?theme.text():theme.disabledText());}
             case SELECT -> {fill(g,r,r.contains(mx,my)?theme.buttonHover():theme.buttonBackground());
                 String selected=node.selectedIndex()>=0&&node.selectedIndex()<node.children().size()?node.children().get(node.selectedIndex()).text():node.text();
-                g.drawString(font,selected,r.x()+6,r.y()+Math.max(0,(r.height()-9)/2),theme.text(),true);
+                g.drawText(font,selected,r.x()+6,r.y()+Math.max(0,(r.height()-9)/2),theme.text(),true);
                 g.drawString(font,node.dropdownOpen()?"^":"v",r.right()-12,r.y()+Math.max(0,(r.height()-9)/2),theme.mutedText(),true);}
             case TABS -> { }
             case TAB -> {boolean active=node.parent()!=null&&node.parent().selectedIndex()==node.parent().children().indexOf(node);
@@ -69,7 +69,7 @@ public final class UiRenderer {
             if(focused)g.fill(r.x()+5,y-1,r.x()+6,y+9,theme.text());}
         else if(node.multiline())renderMultiline(g,font,node,r,focused);
         else {int start=Math.min(node.horizontalScroll(),node.cursor()),available=Math.max(1,r.width()-12);
-            while(start<node.cursor()&&font.width(value.substring(start,node.cursor()))>available)start=value.offsetByCodePoints(start,1);
+            while(start<node.cursor()&&font.getWidth(value.substring(start,node.cursor()))>available)start=value.offsetByCodePoints(start,1);
             while(start>0){int prev=value.offsetByCodePoints(start,-1);if(font.width(value.substring(prev,node.cursor()))>available)break;start=prev;}
             node.horizontalScroll(start);String visible=value.substring(start);int y=r.y()+Math.max(2,(r.height()-9)/2),x=r.x()+5;
             int a=Math.max(0,node.selectionStart()-start),b=Math.max(0,node.selectionEnd()-start);
