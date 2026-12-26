@@ -1,23 +1,22 @@
 package dev.nestaida.mtr4atc.fabric;
-import com.mojang.brigadier.CommandDispatcher;import com.mojang.brigadier.arguments.IntegerArgumentType;import com.mojang.brigadier.arguments.StringArgumentType;import com.mojang.brigadier.builder.LiteralArgumentBuilder;import com.mojang.brigadier.context.CommandContext;
-import dev.nestaida.mtr4atc.common.*;import dev.nestaida.mtr4atc.fabric.tsc.VehicleSnapshotBridge;import net.minecraft.block.entity.BlockEntity;import net.minecraft.server.command.CommandManager;import net.minecraft.server.command.ServerCommandSource;import net.minecraft.text.Text;import net.minecraft.util.math.BlockPos;import java.util.*;import java.util.stream.Collectors;
+
+import com.mojang.brigadier.CommandDispatcher;
+import net.minecraft.server.command.CommandManager;
+import net.minecraft.server.command.ServerCommandSource;
+import net.minecraft.text.Text;
+
+/** Retains only the vehicle-profile reload command; operator route setup is GUI-only. */
 public final class TransponderCommands {
- private TransponderCommands(){}
- public static void register(CommandDispatcher<ServerCommandSource> dispatcher){LiteralArgumentBuilder<ServerCommandSource> root=CommandManager.literal("mtr4atc").requires(s->s.hasPermissionLevel(2));root.then(sectionCommand());root.then(signalCommand());root.then(transponderCommand());root.then(routeCommand());root.then(CommandManager.literal("reload").executes(c->{VehicleScriptRuntime.load();c.getSource().sendFeedback(()->Text.literal("MTR4-ATC vehicle profiles reloaded"),false);return 1;}));dispatcher.register(root);}
- private static LiteralArgumentBuilder<ServerCommandSource> sectionCommand(){var x=CommandManager.argument("x",IntegerArgumentType.integer());var y=CommandManager.argument("y",IntegerArgumentType.integer());var z=CommandManager.argument("z",IntegerArgumentType.integer());z.then(CommandManager.argument("id",StringArgumentType.word()).executes(TransponderCommands::configureSection));y.then(z);x.then(y);return CommandManager.literal("section").then(x);}
- private static LiteralArgumentBuilder<ServerCommandSource> signalCommand(){var x=CommandManager.argument("x",IntegerArgumentType.integer());var y=CommandManager.argument("y",IntegerArgumentType.integer());var z=CommandManager.argument("z",IntegerArgumentType.integer());z.then(CommandManager.argument("value",IntegerArgumentType.integer()).executes(TransponderCommands::configureSignal));y.then(z);x.then(y);return CommandManager.literal("signal").then(x);}
- private static LiteralArgumentBuilder<ServerCommandSource> transponderCommand(){var x=CommandManager.argument("x",IntegerArgumentType.integer());var y=CommandManager.argument("y",IntegerArgumentType.integer());var z=CommandManager.argument("z",IntegerArgumentType.integer());var id=CommandManager.argument("id",StringArgumentType.word());id.then(CommandManager.argument("value",IntegerArgumentType.integer()).executes(TransponderCommands::configureTransponder));z.then(id);y.then(z);x.then(y);return CommandManager.literal("transponder").then(x);}
- private static LiteralArgumentBuilder<ServerCommandSource> routeCommand(){var routeId=CommandManager.argument("routeId",StringArgumentType.word());var transponderId=CommandManager.argument("transponderId",StringArgumentType.word());var protectedId=CommandManager.argument("protectedSection",StringArgumentType.word());var nextId=CommandManager.argument("nextSection",StringArgumentType.word());var sections=CommandManager.argument("sectionsCsv",StringArgumentType.word());var conflicts=CommandManager.argument("conflictsCsv",StringArgumentType.word());var stop=CommandManager.argument("stop",IntegerArgumentType.integer());var caution=CommandManager.argument("caution",IntegerArgumentType.integer());var proceed=CommandManager.argument("proceed",IntegerArgumentType.integer()).executes(TransponderCommands::configureRoute);caution.then(proceed);stop.then(caution);conflicts.then(stop);sections.then(conflicts);nextId.then(sections);protectedId.then(nextId);transponderId.then(protectedId);routeId.then(transponderId);return CommandManager.literal("route").then(routeId);}
- private static int configureSection(CommandContext<ServerCommandSource> c){ServerCommandSource s=c.getSource();BlockPos p=position(c);BlockEntity be=s.getWorld().getBlockEntity(p);if(!(be instanceof TrackSectionBlockEntity section)){s.sendError(Text.literal("No MTR4-ATC track section at "+p));return 0;}String id=StringArgumentType.getString(c,"id");section.configure(id);s.sendFeedback(()->Text.literal("Track section at "+p+" now uses ID "+id),false);return 1;}
- private static int configureSignal(CommandContext<ServerCommandSource> c){ServerCommandSource s=c.getSource();BlockPos p=position(c);BlockEntity be=s.getWorld().getBlockEntity(p);if(!(be instanceof TransponderBlockEntity t)){s.sendError(Text.literal("No MTR4-ATC transponder at "+p));return 0;}int value=IntegerArgumentType.getInteger(c,"value");t.configure(t.getTransponderId(),value);s.sendFeedback(()->Text.literal("Transponder "+t.getTransponderId()+" at "+p+" now transmits integer "+value),false);return 1;}
- private static int configureTransponder(CommandContext<ServerCommandSource> c){ServerCommandSource s=c.getSource();BlockPos p=position(c);BlockEntity be=s.getWorld().getBlockEntity(p);if(!(be instanceof TransponderBlockEntity t)){s.sendError(Text.literal("No MTR4-ATC transponder at "+p));return 0;}String id=StringArgumentType.getString(c,"id");int value=IntegerArgumentType.getInteger(c,"value");t.configure(id,value);s.sendFeedback(()->Text.literal("Configured transponder "+id+" at "+p+" with fallback integer "+value),false);return 1;}
- private static int configureRoute(CommandContext<ServerCommandSource> c){ServerCommandSource source=c.getSource();try{
-  String routeId=StringArgumentType.getString(c,"routeId"),transponderId=StringArgumentType.getString(c,"transponderId"),protectedId=StringArgumentType.getString(c,"protectedSection"),nextRaw=StringArgumentType.getString(c,"nextSection");
-  Set<String> sections=csv(StringArgumentType.getString(c,"sectionsCsv")),conflicts=csv(StringArgumentType.getString(c,"conflictsCsv"));String dimension=source.getWorld().getRegistryKey().getValue().toString();
-  RouteConfigStore.RouteConfig config=new RouteConfigStore.RouteConfig(dimension,transponderId,routeId,protectedId,nextRaw.equals("-")?null:nextRaw,List.copyOf(sections),List.copyOf(conflicts),IntegerArgumentType.getInteger(c,"stop"),IntegerArgumentType.getInteger(c,"caution"),IntegerArgumentType.getInteger(c,"proceed"));
-  RouteConfigStore.save(config);VehicleSnapshotBridge.queueRouteConfig(config);VehicleSnapshotBridge.activatePendingRoutes();
-  source.sendFeedback(()->Text.literal("Saved route "+routeId+" for transponder "+transponderId+"; activation will complete when all referenced chunks are loaded"),false);return 1;
- }catch(Exception e){source.sendError(Text.literal("Route configuration rejected: "+e.getMessage()));return 0;}}
- private static Set<String> csv(String v){if(v.equals("-"))return Set.of();return Arrays.stream(v.split(",")).map(String::trim).filter(s->!s.isEmpty()).collect(Collectors.toUnmodifiableSet());}
- private static BlockPos position(CommandContext<ServerCommandSource> c){return new BlockPos(IntegerArgumentType.getInteger(c,"x"),IntegerArgumentType.getInteger(c,"y"),IntegerArgumentType.getInteger(c,"z"));}
+    private TransponderCommands() {}
+
+    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
+        dispatcher.register(CommandManager.literal("mtr4atc")
+                .requires(source -> source.hasPermissionLevel(2))
+                .then(CommandManager.literal("reload").executes(context -> {
+                    VehicleScriptRuntime.load();
+                    context.getSource().sendFeedback(
+                            () -> Text.literal("MTR4-ATC vehicle profiles reloaded"), false);
+                    return 1;
+                })));
+    }
 }
