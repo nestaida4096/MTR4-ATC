@@ -183,6 +183,9 @@ public final class AtcConfigurationNetworking {
             markers.add(marker);
             oldIds.add(marker.getSectionId());
         }
+        if (oldIds.size() != markers.size()
+                || oldIds.stream().anyMatch(id -> !id.matches("sec-[0-9a-f]{16}")))
+            throw new IOException("Only individual auto-generated section markers can be grouped. Existing groups and legacy IDs cannot be partially regrouped.");
         for (RouteConfigStore.RouteConfig route : RouteConfigStore.load()) {
             if (!route.dimension.equals(dimension)) continue;
             boolean referenced = route.sections.stream().anyMatch(oldIds::contains)
