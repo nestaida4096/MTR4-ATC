@@ -100,6 +100,7 @@ public final class UiNode {
         }
         return false;
     }
+    public UiNode clearChildren() { for (UiNode child : children) child.parent = null; children.clear(); selectedIndex = -1; dropdownOpen = false; return this; }
     public UiNode add(UiNode child) {
         if (child == null) return this;
         if (child == this || child.parent != null || child.contains(this)) {
