@@ -87,6 +87,16 @@ class TransponderCrossingTrackerTest {
     }
 
     @Test
+    void doesNotInferCrossingAcrossUnloadedTransponderGap() {
+        var tracker = new TransponderCrossingTracker();
+        tracker.update(vehicle(1, 9, 1, 1, true, 1), List.of(TARGET));
+        tracker.update(vehicle(1, 9.5, 1, 1, true, 2), List.of());
+        assertTrue(tracker.update(vehicle(1, 12, 1, 1, true, 3), List.of(TARGET)).isEmpty());
+        assertTrue(tracker.update(vehicle(1, 9, 1, 1, true, 4), List.of(TARGET)).isEmpty());
+        assertEquals(1, tracker.update(vehicle(1, 12, 1, 1, true, 5), List.of(TARGET)).size());
+    }
+
+    @Test
     void rejectsInvalidVolumeBounds() {
         assertThrows(IllegalArgumentException.class, () -> new TransponderVolume(
                 "minecraft:overworld", "bad", 1, 1, 1, 1, 2, 2, new SignalValue(1)));
