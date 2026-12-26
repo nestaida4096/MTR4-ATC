@@ -1,36 +1,27 @@
 # Ground routes and wayside outputs
 
-Routes are explicitly configured by an operator on the logical server. Track adjacency is never inferred from marker proximity.
+## GUI-first configuration
 
-## Blocks and commands
+All normal track-section, transponder and route configuration is performed through the in-game ATC management screen. Press `O` while in a world.
 
-- `mtr4_atc:track_section`: loaded marker volume; multiple markers may share a section ID.
-- `mtr4_atc:transponder`: crossing trigger with signed 32-bit fallback output.
+- Place `mtr4_atc:track_section` blocks to define logical track sections. Each marker receives a persistent opaque section ID automatically.
+- Place `mtr4_atc:transponder` blocks. Each receives a persistent opaque transponder ID and fallback signal value `0`.
+- The management screen lists only markers loaded in the player's current dimension.
+- Select one or more section markers, choose the protected section, optionally choose a look-ahead section, and select conflicting routes.
+- The server generates the route ID. The GUI never asks for route IDs, coordinates, internal marker IDs, CSV lists or raw signal integers.
+- Default outputs are STOP=`0`, CAUTION=`1`, PROCEED=`2`.
+- Existing routes can be selected, edited and deleted from the same screen. A route holding an active reservation cannot be edited or deleted.
 
-All commands require permission level 2:
+The client sends only selections to the server. The server checks operator permission, verifies that every selected block entity still exists in a loaded chunk and the active dimension, validates route membership and conflict references, persists the configuration atomically, and updates the live ground-side route runtime. Client-side state is never authoritative.
 
-- `/mtr4atc section <x> <y> <z> <sectionId>`
-- `/mtr4atc transponder <x> <y> <z> <transponderId> <fallbackInt32>`
-- `/mtr4atc signal <x> <y> <z> <fallbackInt32>` (legacy form; preserves the current transponder ID)
-- `/mtr4atc route <routeId> <transponderId> <protectedSection> <nextSection|-> <sectionsCsv> <conflictsCsv|-> <stopInt> <cautionInt> <proceedInt>`
-- `/mtr4atc reload` (reloads bounded JSON vehicle profiles)
+A section marker represents one logical section. To model a longer section, place one marker at a representative detection point; additional marker grouping is not currently exposed in the GUI. Unloaded marker chunks are not force-loaded and are treated as unavailable.
 
-Example:
+## Persistence and migration
 
-```text
-/mtr4atc section 0 64 0 A
-/mtr4atc section 16 64 0 B
-/mtr4atc section 32 64 0 C
-/mtr4atc transponder 0 65 0 tp-east 0
-/mtr4atc route east tp-east A C A,B - -1 2 3
-```
+Route definitions remain stored in `config/mtr4-atc/routes.json` for server persistence and migration. This file is an internal data store, not a normal editing interface. Do not edit it while the server is running. Existing route definitions created by earlier versions are loaded on startup and appear in the GUI when their markers are loaded.
 
-The protected section must be part of the reserved route; the look-ahead section must be outside it. CSV lists contain no spaces; use `-` for an empty conflict list or no look-ahead section. IDs are case-sensitive. Route definitions are written to `config/mtr4-atc/routes.json`; they load automatically on server startup. Routes may be registered while chunks are unloaded, but their sections remain unavailable and reservation fails safely until section markers for those IDs are loaded. To replace a route or transponder binding, edit `routes.json` and restart the server.
-
-When the configured transponder is crossed, the server attempts to reserve the route for that runtime consist. A conflicting, occupied, unloaded or out-of-service route yields the configured STOP integer. An occupied/reserved look-ahead section yields CAUTION; otherwise a successfully reserved route yields PROCEED. Missing aspect mappings yield integer zero. The reservation is released after the consist has occupied the route and its complete tracked footprint has left all route sections. Reservations and occupancy are exclusively ground-owned.
-
-Route definitions persist in `config/mtr4-atc/routes.json`. The store is bounded to 256 KiB and 256 routes and validates IDs and section references before loading. The transponder's fallback integer is used when no route is bound to its ID.
+Manual `/mtr4atc route`, `/mtr4atc section`, `/mtr4atc transponder`, and `/mtr4atc signal` configuration commands are no longer registered. `/mtr4atc reload` remains available for reloading vehicle signal profiles.
 
 ## Build artifacts
 
-Every successful GitHub Actions build uploads the production Fabric JAR as an artifact named `MTR4-ATC-fabric-mc1.20.1-<commit-sha>`. Open the completed workflow run, scroll to **Artifacts**, and download the ZIP. Source and development JARs are excluded. Artifacts expire after 30 days.
+Use the production JAR from the latest successful GitHub Actions artifact. Install it on both the server and clients. CI runs common tests, the Fabric build and binary inspection; it does not start Minecraft client or server.
