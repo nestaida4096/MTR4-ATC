@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui>
+  <column id="root" width="fill" height="fill" padding="14" gap="10">
+    <label text="MTR4-ATC 管理" height="fixed" height-value="18"/>
+    <label text="設定はGUIから行います。内部ID・座標・CSVの直接入力は不要にします。" height="fixed" height-value="18"/>
+    <tabs id="sections" width="fill" height="fixed" height-value="26" selected-index="0">
+      <tab id="routes" text="進路"/>
+      <tab id="track-sections" text="線路区間"/>
+      <tab id="transponders" text="地上子"/>
+    </tabs>
+    <panel id="content" width="fill" height="fill" padding="10" gap="8">
+      <label text="GUI設定画面の基盤を初期化しました。" height="fixed" height-value="18"/>
+      <label text="次段階で、ロード済みマーカーの一覧取得・選択と進路の作成／編集を接続します。" height="fixed" height-value="36"/>
+      <label text="現時点では既存のサーバー設定を変更しません。" height="fixed" height-value="18"/>
+    </panel>
+    <row width="fill" height="fixed" height-value="24" gap="8" align="end">
+      <spacer width="fill"/>
+      <button id="close" text="閉じる" width="fixed" width-value="90" height="fixed" height-value="22"/>
+    </row>
+  </column>
+</ui>
