@@ -97,6 +97,17 @@ class TransponderCrossingTrackerTest {
     }
 
     @Test
+    void expiresTrackerStateForDespawnedOrDimensionChangedConsists() {
+        var tracker = new TransponderCrossingTracker();
+        tracker.update(vehicle(1, 9, 1, 1, true, 100), List.of(TARGET));
+
+        assertEquals(0, tracker.expireStale(200, 100));
+        assertEquals(1, tracker.expireStale(201, 100));
+        assertEquals(0, tracker.trackedVehicleCount());
+        assertThrows(IllegalArgumentException.class, () -> tracker.expireStale(300, 0));
+    }
+
+    @Test
     void rejectsInvalidVolumeBounds() {
         assertThrows(IllegalArgumentException.class, () -> new TransponderVolume(
                 "minecraft:overworld", "bad", 1, 1, 1, 1, 2, 2, new SignalValue(1)));
