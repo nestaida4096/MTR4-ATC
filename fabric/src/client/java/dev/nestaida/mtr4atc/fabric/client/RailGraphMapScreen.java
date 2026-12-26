@@ -88,6 +88,8 @@ public final class RailGraphMapScreen extends UiEngineScreen {
         context.drawText(textRenderer, "閉塞として保存", 96, 12, 0xFFFFFFFF, true);
         context.fill(194, 5, 268, 28, 0xFF59413C);
         context.drawText(textRenderer, "選択解除", 205, 12, 0xFFFFFFFF, true);
+        context.fill(274, 5, 366, 28, 0xFF34495E);
+        context.drawText(textRenderer, "進路管理", 293, 12, 0xFFFFFFFF, true);
         context.drawText(textRenderer, "選択: " + selected.size() + " レール / revision " + snapshot.graphRevision(),
                 278, 12, 0xFFE6EDF3, true);
         context.drawText(textRenderer, status, 12, height - 25, 0xFFE6EDF3, true);
@@ -121,6 +123,10 @@ public final class RailGraphMapScreen extends UiEngineScreen {
                 return true;
             }
             if (x >= 194 && x <= 268) { selected.clear(); status = "選択を解除しました。"; return true; }
+            if (x >= 274 && x <= 366) {
+                MinecraftClient.getInstance().setScreen(new AtcManagementScreen());
+                return true;
+            }
         }
         if (button == 1) { dragging = true; lastMouseX = x; lastMouseY = y; return true; }
         if (button == 0 && y >= 34 && y < height - 34 && snapshot.graphAvailable()) {
