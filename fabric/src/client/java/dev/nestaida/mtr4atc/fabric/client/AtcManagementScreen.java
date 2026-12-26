@@ -18,6 +18,8 @@ public final class AtcManagementScreen extends UiEngineScreen {
     private AtcClientNetworking.Snapshot snapshot =
             new AtcClientNetworking.Snapshot("Loading ATC configuration...", List.of(), List.of(), List.of());
     private final List<String> sectionIds = new ArrayList<>();
+    private final List<String> markerSectionIds = new ArrayList<>();
+    private final List<BlockPos> markerPositions = new ArrayList<>();
     private final List<BlockPos> sectionPositions = new ArrayList<>();
     private final List<String> transponderIds = new ArrayList<>();
     private final List<BlockPos> transponderPositions = new ArrayList<>();
@@ -50,16 +52,21 @@ public final class AtcManagementScreen extends UiEngineScreen {
         list.add(node(UiNode.Kind.LABEL, "conflicts-heading", "競合する進路（任意）", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 16));
         list.add(node(UiNode.Kind.LABEL, "conflicts-empty", "競合進路はありません。", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 16));
         root.add(list);
-        UiNode actions = node(UiNode.Kind.ROW, "actions", "", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 22).gap(4);
-        actions.add(button("refresh", "更新", 52));
-        actions.add(button("new", "新規", 48));
-        actions.add(button("duplicate", "複製", 48));
-        actions.add(button("save", "保存", 48));
-        actions.add(button("delete", "削除", 48));
-        actions.add(button("toggle", "停止/有効", 58));
-        actions.add(button("preview", "概要", 48));
-        actions.add(node(UiNode.Kind.SPACER, "action-spacer", "", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 1));
-        actions.add(button("close", "閉じる", 56));
+        UiNode actions = node(UiNode.Kind.COLUMN, "actions", "", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 44).gap(3);
+        UiNode actionTop = node(UiNode.Kind.ROW, "action-top", "", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 20).gap(4);
+        actionTop.add(button("refresh", "更新", 48));
+        actionTop.add(button("new", "新規", 48));
+        actionTop.add(button("duplicate", "複製", 48));
+        actionTop.add(button("save", "保存", 48));
+        actionTop.add(button("delete", "削除", 48));
+        actionTop.add(node(UiNode.Kind.SPACER, "action-top-spacer", "", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 1));
+        UiNode actionBottom = node(UiNode.Kind.ROW, "action-bottom", "", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 20).gap(4);
+        actionBottom.add(button("group", "区間統合", 62));
+        actionBottom.add(button("toggle", "停止/有効", 58));
+        actionBottom.add(button("preview", "概要", 48));
+        actionBottom.add(node(UiNode.Kind.SPACER, "action-bottom-spacer", "", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 1));
+        actionBottom.add(button("close", "閉じる", 56));
+        actions.add(actionTop).add(actionBottom);
         root.add(actions);
         return root;
     }
@@ -86,6 +93,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
         bindClick("new", this::newRoute);
         bindClick("duplicate", this::duplicateRoute);
         bindClick("save", this::saveRoute);
+        bindClick("group", this::groupSelectedMarkers);
         bindClick("delete", this::deleteRoute);
         bindClick("toggle", this::toggleRoute);
         bindClick("preview", this::previewRoute);
@@ -120,6 +128,8 @@ public final class AtcManagementScreen extends UiEngineScreen {
     private void rebuildOptions() {
         sectionIds.clear();
         sectionPositions.clear();
+        markerSectionIds.clear();
+        markerPositions.clear();
         transponderIds.clear();
         transponderPositions.clear();
         protectedIds.clear();
@@ -131,7 +141,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
         snapshot.sections().stream()
                 .sorted(Comparator.comparingInt((AtcClientNetworking.Marker m) -> m.pos().getX())
                         .thenComparingInt(m -> m.pos().getY()).thenComparingInt(m -> m.pos().getZ()))
-                .forEach(marker -> uniqueSections.putIfAbsent(marker.sectionId(), marker));
+                .forEach(marker -> { markerSectionIds.add(marker.sectionId()); markerPositions.add(marker.pos()); uniqueSections.putIfAbsent(marker.sectionId(), marker); });
         for (AtcClientNetworking.Marker marker : uniqueSections.values()) {
             sectionIds.add(marker.sectionId());
             sectionPositions.add(marker.pos());
