@@ -1,0 +1,94 @@
+package dev.nestaida.mtr4atc.common;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class TransponderCrossingTrackerTest {
+    private static final TransponderVolume TARGET = new TransponderVolume(
+            "minecraft:overworld", "tp-A",
+            10, 0, 0, 11, 2, 2, new SignalValue(-123)
+    );
+
+    private VehicleSnapshot vehicle(long id, double x, double y, double z, boolean onRoute, long time) {
+        return new VehicleSnapshot("minecraft:overworld", id, onRoute, false, true,
+                x, y, z, List.of("mtr:shared-car"), time);
+    }
+
+    @Test
+    void detectsFastSweepAcrossVolumeBetweenSamples() {
+        var tracker = new TransponderCrossingTracker();
+        assertTrue(tracker.update(vehicle(1, 9, 1, 1, true, 1), List.of(TARGET)).isEmpty());
+
+        var events = tracker.update(vehicle(1, 12, 1, 1, true, 2), List.of(TARGET));
+        assertEquals(1, events.size());
+        assertEquals(-123, events.get(0).output().value());
+        assertEquals(3, events.get(0).deltaX());
+    }
+
+    @Test
+    void emitsOnlyOneEventWhileVehicleRemainsInside() {
+        var tracker = new TransponderCrossingTracker();
+        tracker.update(vehicle(1, 9, 1, 1, true, 1), List.of(TARGET));
+
+        assertEquals(1, tracker.update(vehicle(1, 10.2, 1, 1, true, 2), List.of(TARGET)).size());
+        assertTrue(tracker.update(vehicle(1, 10.5, 1, 1, true, 3), List.of(TARGET)).isEmpty());
+        assertTrue(tracker.update(vehicle(1, 10.8, 1, 1, true, 4), List.of(TARGET)).isEmpty());
+    }
+
+    @Test
+    void canTriggerAgainAfterLeavingAndReentering() {
+        var tracker = new TransponderCrossingTracker();
+        tracker.update(vehicle(1, 9, 1, 1, true, 1), List.of(TARGET));
+        assertEquals(1, tracker.update(vehicle(1, 10.5, 1, 1, true, 2), List.of(TARGET)).size());
+        assertTrue(tracker.update(vehicle(1, 12, 1, 1, true, 3), List.of(TARGET)).isEmpty());
+        assertEquals(1, tracker.update(vehicle(1, 10.5, 1, 1, true, 4), List.of(TARGET)).size());
+    }
+
+    @Test
+    void runtimeConsistIdsSeparateVehiclesSharingSameResourceCarId() {
+        var tracker = new TransponderCrossingTracker();
+        tracker.update(vehicle(100, 9, 1, 1, true, 1), List.of(TARGET));
+        tracker.update(vehicle(200, 9, 1, 1, true, 1), List.of(TARGET));
+
+        assertEquals(1, tracker.update(vehicle(100, 12, 1, 1, true, 2), List.of(TARGET)).size());
+        assertEquals(1, tracker.update(vehicle(200, 12, 1, 1, true, 2), List.of(TARGET)).size());
+    }
+
+    @Test
+    void reverseDirectionIsReportedBySignedMotionDelta() {
+        var tracker = new TransponderCrossingTracker();
+        tracker.update(vehicle(1, 12, 1, 1, true, 1), List.of(TARGET));
+
+        var events = tracker.update(vehicle(1, 9, 1, 1, true, 2), List.of(TARGET));
+        assertEquals(1, events.size());
+        assertEquals(-3, events.get(0).deltaX());
+    }
+
+    @Test
+    void dimensionMismatchDoesNotTrigger() {
+        var tracker = new TransponderCrossingTracker();
+        tracker.update(vehicle(1, 9, 1, 1, true, 1), List.of(TARGET));
+        var nether = new TransponderVolume("minecraft:the_nether", "tp-A",
+                10, 0, 0, 11, 2, 2, new SignalValue(1));
+        assertTrue(tracker.update(vehicle(1, 12, 1, 1, true, 2), List.of(nether)).isEmpty());
+    }
+
+    @Test
+    void offRouteSnapshotClearsVehicleHistory() {
+        var tracker = new TransponderCrossingTracker();
+        tracker.update(vehicle(1, 9, 1, 1, true, 1), List.of(TARGET));
+        tracker.update(vehicle(1, 12, 1, 1, false, 2), List.of(TARGET));
+
+        assertEquals(0, tracker.trackedVehicleCount());
+        assertTrue(tracker.update(vehicle(1, 12, 1, 1, true, 3), List.of(TARGET)).isEmpty());
+    }
+
+    @Test
+    void rejectsInvalidVolumeBounds() {
+        assertThrows(IllegalArgumentException.class, () -> new TransponderVolume(
+                "minecraft:overworld", "bad", 1, 1, 1, 1, 2, 2, new SignalValue(1)));
+    }
+}
