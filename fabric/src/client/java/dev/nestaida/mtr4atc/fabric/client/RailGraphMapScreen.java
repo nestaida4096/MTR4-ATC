@@ -18,6 +18,7 @@ public final class RailGraphMapScreen extends UiEngineScreen {
     private boolean fitted;
     private boolean dragging;
     private double lastMouseX, lastMouseY;
+    private long lastPageRequestNanos;
     private String status = "レールをクリックして選択。右ドラッグで移動、ホイールで拡大縮小。";
 
     public RailGraphMapScreen() { super(Text.literal("MTR4-ATC Rail Graph")); }
@@ -31,7 +32,10 @@ public final class RailGraphMapScreen extends UiEngineScreen {
         AtcClientNetworking.listen(value -> {
             boolean hadGraph = snapshot.graphAvailable();
             snapshot = value;
-            if (!fitted && value.graphAvailable() && !value.graphEdges().isEmpty()) fitGraph();
+            if (!fitted && value.graphAvailable() && !value.graphEdges().isEmpty()) {
+                fitGraph();
+                requestGraphPage();
+            }
             if (!value.graphAvailable()) status = value.graphStatus();
             else if (!value.status().isBlank() && !value.status().equals("Loaded current dimension.")) status = value.status();
             else if (!hadGraph) status = "TSCレールグラフを取得しました。";
@@ -62,6 +66,14 @@ public final class RailGraphMapScreen extends UiEngineScreen {
         double span = Math.max(16, Math.max(maxX - minX, maxZ - minZ));
         scale = Math.max(0.5, Math.min(12, Math.min((width - 80) / span, (height - 100) / span)));
         fitted = true;
+    }
+
+    private void requestGraphPage() {
+        long now = System.nanoTime();
+        if (now - lastPageRequestNanos < 150_000_000L) return;
+        lastPageRequestNanos = now;
+        double radius = Math.max(width, height) / Math.max(0.25, scale) * 0.75;
+        AtcClientNetworking.refreshGraphPage(centerX, centerZ, Math.max(64, Math.min(4096, radius)));
     }
 
     private double screenX(double worldX) { return width * 0.5 + (worldX - centerX) * scale; }
@@ -162,7 +174,7 @@ public final class RailGraphMapScreen extends UiEngineScreen {
     }
 
     @Override public boolean mouseReleased(double x, double y, int button) {
-        if (button == 1) { dragging = false; return true; }
+        if (button == 1) { dragging = false; requestGraphPage(); return true; }
         return super.mouseReleased(x, y, button);
     }
 
@@ -175,6 +187,7 @@ public final class RailGraphMapScreen extends UiEngineScreen {
             scale = nextScale;
             centerX = worldX - (x - width * 0.5) / scale;
             centerZ = worldZ - (y - height * 0.5) / scale;
+            requestGraphPage();
             return true;
         }
         return super.mouseScrolled(x, y, amount);
