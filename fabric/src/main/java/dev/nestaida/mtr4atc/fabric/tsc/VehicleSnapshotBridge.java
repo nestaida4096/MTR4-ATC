@@ -170,6 +170,7 @@ public final class VehicleSnapshotBridge {
         Set<String> graphAvailable = RailGraphSectionRuntime.availableSectionIds(dimension);
         for (BlockSectionId id : ground.knownSections)
             ground.interlocking.setAvailable(id, loaded.contains(id) || graphAvailable.contains(id.value()));
+        RailGraphSectionRuntime.prepareCustomRoute(dimension, transponderId, ground.routes);
         ground.routes.register(transponderId, new GroundRoute(routeId, routeSections, conflicts),
                 protectedSection, nextSection, outputs);
     }
