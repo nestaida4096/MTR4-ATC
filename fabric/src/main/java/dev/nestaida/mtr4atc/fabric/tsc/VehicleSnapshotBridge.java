@@ -1,25 +1,19 @@
 package dev.nestaida.mtr4atc.fabric.tsc;
 
+import dev.nestaida.mtr4atc.common.VehicleSnapshot;
+import dev.nestaida.mtr4atc.common.VehicleSnapshotHandoff;
 import org.mtr.core.data.Vehicle;
 import org.mtr.core.simulation.Simulator;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.LongAdder;
 
-/**
- * Bounded, one-way handoff from the TSC simulation thread to the Minecraft server thread.
- * TSC objects are read only while its own tick is executing; only immutable primitives cross
- * the boundary. Queue overflow is counted and never blocks the simulation thread.
- */
+/** Fabric/TSC adapter. Generic queueing and lifecycle semantics live in the common module. */
 public final class VehicleSnapshotBridge {
     private static final int QUEUE_CAPACITY = 4096;
     private static final long STALE_AFTER_NANOS = 10_000_000_000L;
-    private static final ArrayBlockingQueue<VehicleSnapshot> PENDING = new ArrayBlockingQueue<>(QUEUE_CAPACITY);
-    private static final ConcurrentHashMap<String, VehicleSnapshot> LATEST = new ConcurrentHashMap<>();
-    private static final LongAdder DROPPED = new LongAdder();
+    private static final VehicleSnapshotHandoff HANDOFF =
+            new VehicleSnapshotHandoff(QUEUE_CAPACITY, STALE_AFTER_NANOS);
 
     private VehicleSnapshotBridge() {}
 
@@ -47,39 +41,24 @@ public final class VehicleSnapshotBridge {
                 cars,
                 System.nanoTime()
         );
-        if (!PENDING.offer(snapshot)) DROPPED.increment();
+        HANDOFF.offer(snapshot);
     }
 
     /** Must be called only from the logical Minecraft server thread. */
     public static int drainOnServerThread() {
-        int drained = 0;
-        VehicleSnapshot snapshot;
-        while ((snapshot = PENDING.poll()) != null) {
-            String key = key(snapshot.dimension(), snapshot.consistId());
-            if (snapshot.onRoute()) LATEST.put(key, snapshot);
-            else LATEST.remove(key);
-            drained++;
-        }
-
-        long now = System.nanoTime();
-        LATEST.entrySet().removeIf(entry ->
-                now - entry.getValue().capturedAtNanos() > STALE_AFTER_NANOS);
-        return drained;
+        return HANDOFF.drain(System.nanoTime());
     }
 
     /** Clear cross-thread state when a logical server stops or its world is replaced. */
     public static void clear() {
-        PENDING.clear();
-        LATEST.clear();
+        HANDOFF.clear();
     }
 
     public static VehicleSnapshot latest(String dimension, long consistId) {
-        return LATEST.get(key(dimension, consistId));
+        return HANDOFF.latest(dimension, consistId);
     }
 
-    public static long droppedSnapshots() { return DROPPED.sum(); }
-
-    private static String key(String dimension, long consistId) {
-        return dimension + "#" + consistId;
+    public static long droppedSnapshots() {
+        return HANDOFF.droppedCount();
     }
 }
