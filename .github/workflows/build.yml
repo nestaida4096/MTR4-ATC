@@ -32,3 +32,13 @@ jobs:
         run: gradle :fabric:build
       - name: Inspect exact MTR and embedded TSC binaries
         run: gradle :fabric:inspectMtrBinary
+      - name: Upload production Fabric mod JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: MTR4-ATC-fabric-mc1.20.1-${{ github.sha }}
+          path: |
+            fabric/build/libs/*.jar
+            !fabric/build/libs/*-sources.jar
+            !fabric/build/libs/*-dev.jar
+          if-no-files-found: error
+          retention-days: 30

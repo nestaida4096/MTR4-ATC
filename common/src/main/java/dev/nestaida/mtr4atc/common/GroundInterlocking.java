@@ -1,113 +1,23 @@
 package dev.nestaida.mtr4atc.common;
-
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-
-/** Ground-side section occupancy and route locking. Vehicle scripts never own this state. */
+import java.util.*;
+/** Ground-side section occupancy and route locking. */
 public final class GroundInterlocking {
-    private final Map<BlockSectionId, GroundBlockSection> sections = new HashMap<>();
-    private final Map<String, GroundRoute> routes = new HashMap<>();
-    private final Map<String, UUID> activeRoutes = new HashMap<>();
-
-    public synchronized void register(BlockSectionId id) {
-        sections.putIfAbsent(id, new GroundBlockSection(id, BlockSectionState.CLEAR, null));
-    }
-
-    public synchronized void registerRoute(GroundRoute route) {
-        if (routes.containsKey(route.id())) {
-            throw new IllegalArgumentException("Route already registered: " + route.id());
-        }
-        if (route.conflictingRouteIds().contains(route.id())) {
-            throw new IllegalArgumentException("A route cannot conflict with itself: " + route.id());
-        }
-        for (BlockSectionId sectionId : route.sections()) require(sectionId);
-        routes.put(route.id(), route);
-    }
-
-    public synchronized void setOccupied(BlockSectionId id, boolean occupied) {
-        GroundBlockSection current = require(id);
-        if (current.state() == BlockSectionState.OUT_OF_SERVICE) return;
-        if (occupied) {
-            sections.put(id, new GroundBlockSection(id, current.state() == BlockSectionState.RESERVED ? BlockSectionState.RESERVED : BlockSectionState.OCCUPIED, current.reservationOwner(), true));
-        } else if (current.occupied()) {
-            sections.put(id, new GroundBlockSection(id, current.state() == BlockSectionState.RESERVED ? BlockSectionState.RESERVED : BlockSectionState.CLEAR, current.reservationOwner(), false));
-        }
-    }
-
-    public synchronized boolean reserve(Collection<BlockSectionId> route, UUID vehicleInstanceId) {
-        if (route.isEmpty()) return false;
-        Set<BlockSectionId> unique = new HashSet<>(route);
-        if (!canReserveSections(unique, vehicleInstanceId)) return false;
-        for (BlockSectionId id : unique) {
-            sections.put(id, new GroundBlockSection(id, BlockSectionState.RESERVED, vehicleInstanceId));
-        }
-        return true;
-    }
-
-    public synchronized boolean reserveRoute(String routeId, UUID vehicleInstanceId) {
-        GroundRoute route = routes.get(routeId);
-        if (route == null) throw new IllegalArgumentException("Unknown route: " + routeId);
-
-        for (Map.Entry<String, UUID> active : activeRoutes.entrySet()) {
-            GroundRoute activeRoute = routes.get(active.getKey());
-            if (!active.getKey().equals(routeId) && conflicts(route, activeRoute)) {
-                return false;
-            }
-        }
-        if (!canReserveSections(route.sections(), vehicleInstanceId)) return false;
-
-        for (BlockSectionId id : route.sections()) {
-            sections.put(id, new GroundBlockSection(id, BlockSectionState.RESERVED, vehicleInstanceId));
-        }
-        activeRoutes.put(routeId, vehicleInstanceId);
-        return true;
-    }
-
-    public synchronized void release(UUID vehicleInstanceId) {
-        sections.replaceAll((id, section) ->
-                section.state() == BlockSectionState.RESERVED && vehicleInstanceId.equals(section.reservationOwner())
-                        ? new GroundBlockSection(id, section.occupied() ? BlockSectionState.OCCUPIED : BlockSectionState.CLEAR, null, section.occupied()) : section);
-        activeRoutes.entrySet().removeIf(entry -> vehicleInstanceId.equals(entry.getValue()));
-    }
-
-    public synchronized GroundBlockSection get(BlockSectionId id) { return require(id); }
-
-    /**
-     * A section may only be taken out of service while clear. This prevents maintenance
-     * state changes from silently erasing occupancy or an active reservation.
-     */
-    public synchronized void setOutOfService(BlockSectionId id, boolean disabled) {
-        GroundBlockSection current = require(id);
-        if (disabled) {
-            if (current.occupied() || current.state() == BlockSectionState.RESERVED) {
-                throw new IllegalStateException("Cannot disable occupied or reserved section: " + id.value());
-            }
-            sections.put(id, new GroundBlockSection(id, BlockSectionState.OUT_OF_SERVICE, null));
-        } else if (current.state() == BlockSectionState.OUT_OF_SERVICE) {
-            sections.put(id, new GroundBlockSection(id, BlockSectionState.CLEAR, null));
-        }
-    }
-
-    private boolean canReserveSections(Collection<BlockSectionId> ids, UUID owner) {
-        for (BlockSectionId id : ids) {
-            GroundBlockSection section = require(id);
-            if (section.state() == BlockSectionState.OUT_OF_SERVICE || section.occupied()) return false;
-            if (section.state() == BlockSectionState.RESERVED && !owner.equals(section.reservationOwner())) return false;
-        }
-        return true;
-    }
-
-    private boolean conflicts(GroundRoute left, GroundRoute right) {
-        return left.conflictingRouteIds().contains(right.id()) || right.conflictingRouteIds().contains(left.id());
-    }
-
-    private GroundBlockSection require(BlockSectionId id) {
-        GroundBlockSection section = sections.get(id);
-        if (section == null) throw new IllegalArgumentException("Unknown block section: " + id.value());
-        return section;
-    }
+ private final Map<BlockSectionId,GroundBlockSection> sections=new HashMap<>();
+ private final Map<String,GroundRoute> routes=new HashMap<>();
+ private final Map<String,UUID> activeRoutes=new HashMap<>();
+ private final Set<BlockSectionId> unavailable=new HashSet<>();
+ public synchronized void register(BlockSectionId id){sections.putIfAbsent(id,new GroundBlockSection(id,BlockSectionState.CLEAR,null));}
+ public synchronized void setAvailable(BlockSectionId id,boolean available){require(id);if(available)unavailable.remove(id);else unavailable.add(id);}
+ public synchronized boolean isAvailable(BlockSectionId id){require(id);return !unavailable.contains(id);}
+ public synchronized void registerRoute(GroundRoute route){if(routes.containsKey(route.id()))throw new IllegalArgumentException("Route already registered: "+route.id());if(route.conflictingRouteIds().contains(route.id()))throw new IllegalArgumentException("A route cannot conflict with itself: "+route.id());for(BlockSectionId id:route.sections())require(id);routes.put(route.id(),route);}
+ public synchronized void setOccupied(BlockSectionId id,boolean occupied){GroundBlockSection c=require(id);if(c.state()==BlockSectionState.OUT_OF_SERVICE)return;if(occupied)sections.put(id,new GroundBlockSection(id,c.state()==BlockSectionState.RESERVED?BlockSectionState.RESERVED:BlockSectionState.OCCUPIED,c.reservationOwner(),true));else if(c.occupied())sections.put(id,new GroundBlockSection(id,c.state()==BlockSectionState.RESERVED?BlockSectionState.RESERVED:BlockSectionState.CLEAR,c.reservationOwner(),false));}
+ public synchronized boolean reserve(Collection<BlockSectionId> route,UUID owner){if(route.isEmpty())return false;Set<BlockSectionId> unique=new HashSet<>(route);if(!canReserveSections(unique,owner))return false;for(BlockSectionId id:unique)sections.put(id,new GroundBlockSection(id,BlockSectionState.RESERVED,owner));return true;}
+ public synchronized boolean reserveRoute(String routeId,UUID owner){GroundRoute route=routes.get(routeId);if(route==null)throw new IllegalArgumentException("Unknown route: "+routeId);for(Map.Entry<String,UUID> active:activeRoutes.entrySet())if(!active.getKey().equals(routeId)&&conflicts(route,routes.get(active.getKey())))return false;if(!canReserveSections(route.sections(),owner))return false;for(BlockSectionId id:route.sections())sections.put(id,new GroundBlockSection(id,BlockSectionState.RESERVED,owner));activeRoutes.put(routeId,owner);return true;}
+ public synchronized void releaseRoute(String routeId,UUID owner){if(!owner.equals(activeRoutes.get(routeId)))return;GroundRoute released=routes.get(routeId);activeRoutes.remove(routeId);for(BlockSectionId id:released.sections()){GroundBlockSection s=require(id);if(s.state()!=BlockSectionState.RESERVED||!owner.equals(s.reservationOwner()))continue;boolean shared=activeRoutes.entrySet().stream().anyMatch(e->owner.equals(e.getValue())&&routes.get(e.getKey()).sections().contains(id));if(!shared)sections.put(id,new GroundBlockSection(id,s.occupied()?BlockSectionState.OCCUPIED:BlockSectionState.CLEAR,null,s.occupied()));}}
+ public synchronized void release(UUID owner){for(String id:Set.copyOf(activeRoutes.keySet()))releaseRoute(id,owner);sections.replaceAll((id,s)->s.state()==BlockSectionState.RESERVED&&owner.equals(s.reservationOwner())?new GroundBlockSection(id,s.occupied()?BlockSectionState.OCCUPIED:BlockSectionState.CLEAR,null,s.occupied()):s);}
+ public synchronized GroundBlockSection get(BlockSectionId id){return require(id);}
+ public synchronized void setOutOfService(BlockSectionId id,boolean disabled){GroundBlockSection c=require(id);if(disabled){if(c.occupied()||c.state()==BlockSectionState.RESERVED)throw new IllegalStateException("Cannot disable occupied or reserved section: "+id.value());sections.put(id,new GroundBlockSection(id,BlockSectionState.OUT_OF_SERVICE,null));}else if(c.state()==BlockSectionState.OUT_OF_SERVICE)sections.put(id,new GroundBlockSection(id,BlockSectionState.CLEAR,null));}
+ private boolean canReserveSections(Collection<BlockSectionId> ids,UUID owner){for(BlockSectionId id:ids){GroundBlockSection s=require(id);if(unavailable.contains(id)||s.state()==BlockSectionState.OUT_OF_SERVICE||s.occupied())return false;if(s.state()==BlockSectionState.RESERVED&&!owner.equals(s.reservationOwner()))return false;}return true;}
+ private boolean conflicts(GroundRoute a,GroundRoute b){return a.conflictingRouteIds().contains(b.id())||b.conflictingRouteIds().contains(a.id());}
+ private GroundBlockSection require(BlockSectionId id){GroundBlockSection s=sections.get(id);if(s==null)throw new IllegalArgumentException("Unknown block section: "+id.value());return s;}
 }

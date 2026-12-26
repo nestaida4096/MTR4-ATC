@@ -204,3 +204,10 @@ The current public TSC master has moved to Java 21, so it is not a valid substit
 A source-level investigation of the TSC repository's version-0.0.1 snapshot identified a promising server-side hook: Mixin the tail of `Vehicle.simulate(...)`, skip instances whose private `isClientside` flag is true, and copy immutable vehicle/consist identity and position data. `Siding` stores its vehicle set privately and does not expose the assumed `iterateVehicles(Consumer<Vehicle>)` method in that source snapshot. `Simulator.run(Runnable)` is available for mutations on the TSC simulation thread.
 
 The exact Modrinth 1.20.1 artifact and resolved TSC jar still require bytecode/API verification. The public TSC 0.0.1 source snapshot uses a Java 21 toolchain, while the inspected MTR build helper selects Java 17 for MC 1.20.1. Do not claim Java 17 compatibility until the actual dependency class-file version is checked. See [docs/tsc-api-investigation.md](docs/tsc-api-investigation.md).
+
+
+## Current implementation and operator configuration
+
+The current Fabric 1.20.1 adapter includes server-side vehicle snapshots, bogie-based section occupancy, explicit ground route reservations, transponder-triggered wayside aspect selection, signed integer dispatch, and bounded JSON vehicle profiles. Track adjacency is not guessed: operators define routes explicitly with section IDs and conflict IDs. See [ground route configuration](docs/ground-routes.md) and [vehicle profile configuration](docs/vehicle-scripts.md).
+
+GitHub Actions uploads the successful Fabric build as a downloadable artifact. Open the completed workflow run and download the production JAR ZIP from its **Artifacts** section; artifacts are retained for 30 days.
