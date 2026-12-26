@@ -99,13 +99,14 @@ The resource pack remains responsible for declaring the vehicle ID. The server o
 
 The previously inspected fork source metadata identifies MTR 4.0.5 / Minecraft 1.20.4 and TSC 0.0.1. The selected validation target is now the separately published MTR 4.0.5 Fabric build for Minecraft 1.20.1; compatibility with its embedded TSC must be checked independently. The source-level inspection of TSC establishes a promising integration path:
 
-- TSC owns one Simulator per dimension and advances it on its own simulation thread when threaded simulation is enabled.
+- TSC owns a Simulator per dimension and advances it on its simulation thread when threaded simulation is enabled.
 - Simulator inherits the public sidings collection from Data.
-- Siding.iterateVehicles(Consumer<Vehicle>) exposes the currently active consist objects.
-- Each TSC Vehicle has a runtime instance ID, getHeadPositionAndTiltAngle(), and vehicleExtraData.immutableVehicleCars; each VehicleCar exposes its resource-pack ID via getVehicleId().
-- Simulator.run(Runnable) is the supported way to marshal work onto the simulation thread. Conversely, Minecraft world/block access must remain on the logical server thread.
+- In the inspected TSC 0.0.1 source snapshot, Siding's vehicle set is private and there is no public `iterateVehicles(Consumer<Vehicle>)` method. Do not rely on that iterator.
+- Each TSC Vehicle has a runtime instance ID, `getHeadPositionAndTiltAngle()`, and `vehicleExtraData.immutableVehicleCars`; each VehicleCar exposes its resource-pack ID via `getVehicleId()`.
+- `Vehicle.simulate(...)` is the proposed per-vehicle lifecycle hook; client-side instances must be skipped.
+- `Simulator.run(Runnable)` is the supported way to marshal work onto the simulation thread. Minecraft world/block access must remain on the logical server thread.
 
-**Proposed detection pipeline:** hook the TSC simulation tick (only to copy immutable vehicle snapshots), publish those snapshots to a concurrent hand-off, then perform transponder lookup and script invocation on the Minecraft server thread. This avoids reading mutable TSC state from the Minecraft thread and avoids reading Minecraft world state from the TSC thread. The precise Mixin target and tick phase still require validation against the exact bundled 0.0.1 jar.
+**Proposed detection pipeline:** hook the tail of `Vehicle.simulate(...)`, copy immutable vehicle snapshots, publish them to a concurrent hand-off, then perform transponder lookup and script invocation on the Minecraft server thread. The exact method descriptors and bytecode compatibility must be confirmed against the resolved 1.20.1 binary before implementing the production adapter.
 
 MTR's Init.main and TSC Main.simulators are private. Avoid depending on those fields if a tick hook directly on TSC Simulator is viable. This remains a prototype integration point, not a stable public addon API.
 
