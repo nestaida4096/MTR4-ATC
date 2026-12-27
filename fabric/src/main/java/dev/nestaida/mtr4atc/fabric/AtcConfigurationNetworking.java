@@ -69,6 +69,7 @@ public final class AtcConfigurationNetworking {
                     if (!Double.isFinite(pageCenterX) || !Double.isFinite(pageCenterZ)
                             || !Double.isFinite(pageRadius) || pageRadius < 64 || pageRadius > 4096)
                         throw new IllegalArgumentException("Invalid preview viewport bounds");
+                    oldRouteId = buf.readString(128);
                 }
             }
             if (action == 4) {
@@ -158,6 +159,7 @@ public final class AtcConfigurationNetworking {
             if (action == 8) {
                 RailGraphSnapshot graph = currentGraph(dimension, graphRevision);
                 RailGraphSectionPlan preview = plan(graph, conflicts);
+                RailGraphSectionStore.validatePlan(preview, oldRouteId.isBlank() ? null : oldRouteId);
                 sendSnapshot(player, "Preview: " + preview.edges().size() + " rails, "
                         + preview.entryAnchors().size() + " directional virtual entries. "
                         + String.join("; ", preview.warnings()),
