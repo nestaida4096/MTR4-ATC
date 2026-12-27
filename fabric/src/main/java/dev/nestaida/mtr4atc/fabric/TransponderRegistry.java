@@ -20,7 +20,7 @@ public final class TransponderRegistry {
     private TransponderRegistry() {}
 
     public static void onChunkLoad(ServerWorld world, WorldChunk chunk) {
-        String dimension = world.getRegistryKey().getValue().toString();
+        String dimension = mtrDimension(world);
         long chunkKey = chunk.getPos().toLong();
         Map<BlockPos, TransponderVolume> entries = new HashMap<>();
         chunk.getBlockEntities().values().forEach(entity -> {
@@ -31,7 +31,7 @@ public final class TransponderRegistry {
         recomputeMaximumDynamicDistanceMeters(dimension);
     }
     public static void onChunkUnload(ServerWorld world, WorldChunk chunk) {
-        String dimension = world.getRegistryKey().getValue().toString();
+        String dimension = mtrDimension(world);
         Map<Long, Map<BlockPos, TransponderVolume>> chunks = LOADED.get(dimension);
         if (chunks == null) return;
         chunks.remove(chunk.getPos().toLong());
@@ -40,7 +40,7 @@ public final class TransponderRegistry {
     }
     public static void refresh(ServerWorld world, TransponderBlockEntity entity) {
         if (world == null || entity == null || entity.isRemoved()) return;
-        String dimension = world.getRegistryKey().getValue().toString();
+        String dimension = mtrDimension(world);
         long chunkKey = new ChunkPos(entity.getPos()).toLong();
         Map<Long, Map<BlockPos, TransponderVolume>> chunks = LOADED.computeIfAbsent(dimension, ignored -> new HashMap<>());
         Map<BlockPos, TransponderVolume> entries = chunks.get(chunkKey);
@@ -50,7 +50,7 @@ public final class TransponderRegistry {
     }
     public static void remove(ServerWorld world, BlockPos pos) {
         if (world == null) return;
-        String dimension = world.getRegistryKey().getValue().toString();
+        String dimension = mtrDimension(world);
         Map<Long, Map<BlockPos, TransponderVolume>> chunks = LOADED.get(dimension);
         if (chunks == null) return;
         Map<BlockPos, TransponderVolume> entries = chunks.get(new ChunkPos(pos).toLong());
@@ -79,6 +79,12 @@ public final class TransponderRegistry {
         else MAX_DYNAMIC_DISTANCE.remove(dimension);
     }
     public static void clear() { LOADED.clear(); MAX_DYNAMIC_DISTANCE.clear(); }
+
+    /** TSC Simulator.dimension uses namespace/path, not Minecraft Identifier#toString()'s namespace:path. */
+    private static String mtrDimension(ServerWorld world) {
+        var id = world.getRegistryKey().getValue();
+        return id.getNamespace() + "/" + id.getPath();
+    }
 
     private static TransponderVolume volume(String dimension, TransponderBlockEntity entity) {
         double x = entity.getAnchorX(), y = entity.getAnchorY(), z = entity.getAnchorZ();
