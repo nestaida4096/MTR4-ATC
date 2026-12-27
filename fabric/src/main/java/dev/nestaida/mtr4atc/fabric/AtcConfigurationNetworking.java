@@ -68,8 +68,9 @@ public final class AtcConfigurationNetworking {
                 int idCount = bounded(buf.readVarInt(), 1, 128, "section operation ID count");
                 for (int i = 0; i < idCount; i++) sectionOperationIds.add(buf.readString(128));
                 if (sectionOperation == 0) sectionEnabled = buf.readBoolean();
-                if (sectionOperation == 3 || sectionOperation == 4) {
+                if (sectionOperation == 3 || sectionOperation == 4 || sectionOperation == 5)
                     graphRevision = buf.readLong();
+                if (sectionOperation == 3 || sectionOperation == 4) {
                     int edgeCount = bounded(buf.readVarInt(), 1, 8192, "section operation edge count");
                     for (int i = 0; i < edgeCount; i++) operationEdges.add(buf.readString(256));
                 }
