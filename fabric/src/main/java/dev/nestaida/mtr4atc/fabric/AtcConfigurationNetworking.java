@@ -68,7 +68,10 @@ public final class AtcConfigurationNetworking {
                 sectionOperation = bounded(buf.readVarInt(), 0, 6, "section operation");
                 int idCount = bounded(buf.readVarInt(), 1, 128, "section operation ID count");
                 for (int i = 0; i < idCount; i++) sectionOperationIds.add(buf.readString(128));
-                if (sectionOperation == 0) sectionEnabled = buf.readBoolean();
+                if (sectionOperation == 0) {
+                    sectionEnabled = buf.readBoolean();
+                    graphRevision = buf.readLong();
+                }
                 if (sectionOperation == 3 || sectionOperation == 4 || sectionOperation == 5)
                     graphRevision = buf.readLong();
                 if (sectionOperation == 3 || sectionOperation == 4) {
@@ -309,6 +312,7 @@ public final class AtcConfigurationNetworking {
                 .orElseThrow(() -> new IOException("Selected graph section no longer exists."));
         switch (operation) {
             case 0 -> {
+                currentGraph(dimension, graphRevision);
                 if (VehicleSnapshotBridge.isGraphSectionBusy(dimension, id))
                     throw new IOException("Section is occupied, reserved, or waiting for fresh vehicle telemetry.");
                 if (!enabled) requireSectionMutable(dimension, id, sections, true);
