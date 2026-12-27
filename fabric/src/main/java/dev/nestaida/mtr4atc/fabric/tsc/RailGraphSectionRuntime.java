@@ -145,6 +145,7 @@ public final class RailGraphSectionRuntime {
         CachedGeometry geometry = geometryFor(dimension, graph, store);
         Map<String, Vec3> positions = new HashMap<>();
         for (RailGraphSectionStore.Section section : store.sections) {
+            if (!section.enabled) continue;
             RailGraphSectionOccupancyTracker.SectionGeometry sectionGeometry = geometry.byId.get(section.sectionId);
             if (sectionGeometry == null || !sectionGeometry.available() || section.entryAnchors == null) continue;
             Set<RailEdgeId> selected = new HashSet<>();
@@ -230,12 +231,12 @@ public final class RailGraphSectionRuntime {
         for (RailGraphSectionStore.Section stored : store.sections) {
             if (!dimension.equals(stored.dimension)) continue;
             List<RailGraphEdge> edges = new ArrayList<>();
-            boolean available = graph != null && dimension.equals(graph.dimension());
+            boolean available = stored.enabled && graph != null && dimension.equals(graph.dimension());
             for (String edgeId : stored.edges) {
                 try {
                     RailEdgeId id = RailEdgeId.parse(edgeId);
-                    sectionByEdge.put(id, stored.sectionId);
-                    if (available) {
+                    if (stored.enabled) sectionByEdge.put(id, stored.sectionId);
+                    if (available && stored.enabled) {
                         RailGraphEdge edge = graph.edge(id).orElse(null);
                         if (edge == null || edge.geometry().size() < 2) available = false;
                         else edges.add(edge);
