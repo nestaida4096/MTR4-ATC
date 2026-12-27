@@ -254,7 +254,11 @@ public final class RailGraphMapScreen extends UiEngineScreen {
                         return true;
                     }
                 }
-                if (!selected.add(nearest.id())) selected.remove(nearest.id());
+                if (selected.contains(nearest.id())) selected.remove(nearest.id());
+                else if (selected.size() >= 8192) {
+                    status = "1つの閉塞に選択できるレールは最大8192本です。";
+                    return true;
+                } else selected.add(nearest.id());
                 status = "選択レール: " + selected.size();
                 return true;
             }
