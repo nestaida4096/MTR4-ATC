@@ -377,11 +377,20 @@ public final class AtcManagementScreen extends UiEngineScreen {
                 ? sectionLabel(protectedIds.get(protectedIndex)) : "未選択";
         String nextId = nextIndex > 0 && nextIndex <= nextIds.size()
                 ? sectionLabel(nextIds.get(nextIndex - 1)) : "なし";
+        List<String> selectedConflicts = new ArrayList<>();
+        for (int i = 0; i < conflictIds.size(); i++) {
+            UiNode check = component("conflict-check-" + i);
+            if (check != null && check.checked()) selectedConflicts.add(conflictIds.get(i));
+        }
+        java.util.Set<String> conflictSections = new java.util.HashSet<>();
+        snapshot.routes().stream().filter(route -> selectedConflicts.contains(route.id()))
+                .forEach(route -> conflictSections.addAll(route.sections()));
         String label = selectedSections.size() + "閉塞 / 保護 " + protectedId + " / 前方 " + nextId
-                + " / 地上子 " + (transponderIndex + 1);
-        component("status").setText("地図上で進路・地上子・進行方向をプレビューします。");
+                + " / 地上子 " + (transponderIndex + 1) + " / 競合 " + selectedConflicts.size();
+        component("status").setText("地図上で進路・地上子・進行方向・競合区間をプレビューします。");
         MinecraftClient.getInstance().setScreen(new RailGraphMapScreen(
-                java.util.Set.copyOf(selectedSections), transponderIds.get(transponderIndex), label));
+                java.util.Set.copyOf(selectedSections), java.util.Set.copyOf(conflictSections),
+                transponderIds.get(transponderIndex), label));
     }
 
     private void toggleRoute() {
