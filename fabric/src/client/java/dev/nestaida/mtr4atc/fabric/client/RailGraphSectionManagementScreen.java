@@ -104,7 +104,7 @@ public final class RailGraphSectionManagementScreen extends UiEngineScreen {
                             + (section.edgeIds().size() < section.totalEdgeCount() ? "（一覧上限）" : ""),
                     UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 20);
             check.checked(selected.contains(id));
-            check.tooltip("内部ID: " + id);
+            check.tooltip("保存済みレール閉塞");
             check.onClick(() -> {
                 if (check.checked()) selected.add(id); else selected.remove(id);
             });
