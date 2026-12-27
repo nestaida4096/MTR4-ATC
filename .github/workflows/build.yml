@@ -37,7 +37,7 @@ jobs:
             fabric/src/main/java/dev/nestaida/mtr4atc/fabric/RailGraphSectionStore.java
             fabric/src/client/java/dev/nestaida/mtr4atc/fabric/client/RailGraphMapScreen.java
           )
-          if grep -nE '\\.(getChunk|loadChunk|setChunkForced|forceLoad|prepareChunk|requestChunk|generateChunk)[[:space:]]*\\(' "${files[@]}"; then
+          if grep -nE '\.(getChunk|loadChunk|setChunkForced|forceLoad|prepareChunk|requestChunk|generateChunk)[[:space:]]*\(' "${files[@]}"; then
             echo "Chunk-loading API detected in graph ATC path." >&2
             exit 1
           fi
