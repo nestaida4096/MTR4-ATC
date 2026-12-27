@@ -156,4 +156,27 @@ tasks.register('inspectMtrBinary') {
     }
 }
 
+tasks.register('inspectTscOccupancyBytecode') {
+    group = 'verification'
+    description = 'Dumps exact MTR 4.0.5 occupancy lookup bytecode for adapter review.'
+    dependsOn 'inspectMtrBinary'
+    doLast {
+        def compileClasspath = configurations.getByName('modCompileClasspath')
+        def artifact = compileClasspath.resolvedConfiguration.resolvedArtifacts.find {
+            it.moduleVersion.id.group == 'maven.modrinth' &&
+                it.name == 'XKPAmI6u' &&
+                it.moduleVersion.id.version == project.mtr_modrinth_version
+        }
+        if (artifact == null) throw new GradleException('Resolved MTR artifact was not found')
+        def javap = new File(System.getProperty('java.home'), 'bin/javap')
+        ['org.mtr.core.data.VehiclePosition', 'org.mtr.core.data.Vehicle'].each { className ->
+            println "===== TSC OCCUPANCY BYTECODE ${className} ====="
+            project.exec {
+                commandLine javap.absolutePath, '-classpath', artifact.file.absolutePath,
+                    '-p', '-c', className
+            }
+        }
+    }
+}
+
 tasks.withType(Test).configureEach { useJUnitPlatform() }
