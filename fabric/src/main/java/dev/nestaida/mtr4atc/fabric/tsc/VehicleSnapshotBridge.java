@@ -149,6 +149,17 @@ public final class VehicleSnapshotBridge {
         return ground != null && ground.routes.isActive(routeId);
     }
 
+    public static boolean isGraphSectionBusy(String dimension, String sectionId) {
+        GroundState ground = GROUND.get(dimension);
+        if (ground == null) return false;
+        try {
+            GroundBlockSection state = ground.interlocking.get(new BlockSectionId(sectionId));
+            return state.occupied() || state.state() == BlockSectionState.RESERVED;
+        } catch (IllegalArgumentException ignored) {
+            return false;
+        }
+    }
+
     public static void removeRoute(String dimension, String routeId) {
         PENDING_ROUTES.removeIf(config -> config.dimension.equals(dimension) && config.routeId.equals(routeId));
         GroundState ground = GROUND.get(dimension);
