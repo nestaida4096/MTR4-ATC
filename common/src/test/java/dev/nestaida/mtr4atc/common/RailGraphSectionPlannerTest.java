@@ -28,10 +28,11 @@ class RailGraphSectionPlannerTest {
         assertEquals(ab.value(), RailEdgeId.of(b, a).value());
     }
 
-    @Test void connectedSelectionGetsBoundaryAnchorsAndBranchWarning() {
+    @Test void connectedSelectionCreatesEntryAtSingleExternalApproachOfJunction() {
         RailGraphSectionPlan plan = RailGraphSectionPlanner.plan(graph(), Set.of(ab, bc));
-        assertTrue(plan.entryAnchors().isEmpty());
-        assertTrue(plan.warnings().stream().anyMatch(value -> value.contains("multiple approach directions")));
+        assertEquals(1, plan.entryAnchors().size());
+        assertEquals(b, plan.entryAnchors().get(0).node());
+        assertEquals(bd, plan.entryAnchors().get(0).approachEdge());
         assertEquals(7, plan.graphRevision());
     }
 
@@ -65,9 +66,11 @@ class RailGraphSectionPlannerTest {
 
         RailGraphSectionPlan plan = RailGraphSectionPlanner.plan(branched, Set.of(selected));
 
-        assertEquals(1, plan.entryAnchors().size());
-        assertEquals(y, plan.entryAnchors().get(0).node());
-        assertTrue(plan.warnings().stream().anyMatch(value -> value.contains("multiple approach directions")));
+        assertEquals(3, plan.entryAnchors().size());
+        assertEquals(2, plan.entryAnchors().stream().filter(anchor -> anchor.node().equals(x)).count());
+        assertEquals(1, plan.entryAnchors().stream().filter(anchor -> anchor.node().equals(y)).count());
+        assertEquals(3, plan.entryAnchors().stream().map(RailGraphSectionPlan.EntryAnchor::approachEdge).distinct().count());
+        assertTrue(plan.warnings().stream().anyMatch(value -> value.contains("separate direction-filtered entry triggers")));
     }
 
     @Test void duplicateSelectionIsRejected() {
