@@ -173,6 +173,24 @@ public final class RailGraphSectionRuntime {
         return Map.copyOf(positions);
     }
 
+    public static List<VirtualEntryPreview> previewEntries(RailGraphSnapshot graph, RailGraphSectionPlan plan) {
+        if (graph == null || plan == null || !graph.dimension().equals(plan.dimension())
+                || graph.revision() != plan.graphRevision()) return List.of();
+        Set<RailEdgeId> selected = new HashSet<>(plan.edges());
+        List<VirtualEntryPreview> previews = new ArrayList<>();
+        for (RailGraphSectionPlan.EntryAnchor anchor : plan.entryAnchors()) {
+            if (anchor.approachEdge() == null) continue;
+            Vec3 approach = externalApproachPoint(graph, selected, anchor.node(), anchor.approachEdge().value());
+            if (approach == null) continue;
+            Vec3 direction = new Vec3(anchor.node().x() - approach.x(),
+                    anchor.node().y() - approach.y(), anchor.node().z() - approach.z());
+            previews.add(new VirtualEntryPreview(anchor.transponderId(), approach, direction));
+        }
+        return List.copyOf(previews);
+    }
+
+    public record VirtualEntryPreview(String id, Vec3 position, Vec3 direction) {}
+
     public static Map<String, Vec3> virtualTransponderPositions(String dimension) {
         RailGraphSnapshot graph = TscRailGraphBridge.snapshot(dimension).orElse(null);
         if (graph == null) return Map.of();
