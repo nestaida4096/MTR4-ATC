@@ -35,6 +35,8 @@ jobs:
             fabric/src/main/java/dev/nestaida/mtr4atc/fabric/tsc/TscRailGraphBridge.java
             fabric/src/main/java/dev/nestaida/mtr4atc/fabric/tsc/RailGraphSectionRuntime.java
             fabric/src/main/java/dev/nestaida/mtr4atc/fabric/RailGraphSectionStore.java
+            fabric/src/main/java/dev/nestaida/mtr4atc/fabric/AtcConfigurationNetworking.java
+            fabric/src/main/java/dev/nestaida/mtr4atc/fabric/tsc/VehicleSnapshotBridge.java
             fabric/src/client/java/dev/nestaida/mtr4atc/fabric/client/RailGraphMapScreen.java
           )
           if grep -nE '\.(getChunk|loadChunk|setChunkForced|forceLoad|prepareChunk|requestChunk|generateChunk)[[:space:]]*\(' "${files[@]}"; then
