@@ -8,14 +8,26 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.util.ActionResult;
+import net.minecraft.util.Hand;
+import net.minecraft.util.TypedActionResult;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.World;
+import org.mtr.core.data.Rail;
+import org.mtr.core.tool.Vector;
+import org.mtr.mod.client.MinecraftClientData;
 
 public final class Mtr4AtcClient implements ClientModInitializer {
+    private static final double RAIL_PICK_RANGE = 6.0;
+    private static final double RAIL_PICK_RADIUS_SQUARED = 0.36 * 0.36;
+
     @Override
     public void onInitializeClient() {
         VehicleSignalStateApi.registerReceiver();
@@ -41,20 +53,66 @@ public final class Mtr4AtcClient implements ClientModInitializer {
                             screen.setLoadedConfig(success, message, mode, settings);
                     });
                 });
+
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
-            if (!world.isClient) return ActionResult.PASS;
+            if (!world.isClient || !(player.getStackInHand(hand).getItem() instanceof TransponderBrushItem))
+                return ActionResult.PASS;
+            return openRailConfig(player, world) ? ActionResult.SUCCESS : ActionResult.PASS;
+        });
+        UseItemCallback.EVENT.register((player, world, hand) -> {
             ItemStack stack = player.getStackInHand(hand);
-            if (!(stack.getItem() instanceof TransponderBrushItem)) return ActionResult.PASS;
-            BlockPos railPos = hit.getBlockPos();
-            BlockPos terminalPos = railPos.down();
-            if (world.getBlockEntity(terminalPos) instanceof TransponderBlockEntity) {
-                Vec3d hitPoint = hit.getPos();
-                Vec3d railAnchor = new Vec3d(hitPoint.x, railPos.getY() + 1.0, hitPoint.z);
-                MinecraftClient.getInstance().setScreen(new TransponderConfigScreen(terminalPos, railAnchor));
-                return ActionResult.SUCCESS;
-            }
-            return ActionResult.PASS;
+            if (!world.isClient || !(stack.getItem() instanceof TransponderBrushItem))
+                return TypedActionResult.pass(stack);
+            return openRailConfig(player, world)
+                    ? TypedActionResult.success(stack, true)
+                    : TypedActionResult.pass(stack);
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> VehicleSignalStateApi.clearPending());
+    }
+
+    /**
+     * MTR rails are continuous Rail/RailMath curves between BlockNode endpoints, not a
+     * sequence of selectable rail blocks. Sample the authoritative client rail geometry
+     * against the player's look ray so a point between nodes can be selected.
+     */
+    private static boolean openRailConfig(PlayerEntity player, World world) {
+        Vec3d anchor = findRailPoint(player);
+        if (anchor == null) return false;
+        BlockPos terminalPos = BlockPos.ofFloored(anchor.x, anchor.y - 1.0, anchor.z);
+        if (!(world.getBlockEntity(terminalPos) instanceof TransponderBlockEntity)) return false;
+        MinecraftClient.getInstance().setScreen(new TransponderConfigScreen(terminalPos, anchor));
+        return true;
+    }
+
+    private static Vec3d findRailPoint(PlayerEntity player) {
+        Vec3d rayStart = player.getCameraPosVec(1.0F);
+        Vec3d rayEnd = rayStart.add(player.getRotationVec(1.0F).multiply(RAIL_PICK_RANGE));
+        Vec3d bestPoint = null;
+        double bestDistanceSquared = RAIL_PICK_RADIUS_SQUARED;
+
+        for (Rail rail : MinecraftClientData.getInstance().rails) {
+            double length = rail.railMath.getLength();
+            if (!Double.isFinite(length) || length <= 0) continue;
+            int samples = Math.max(1, Math.min(4096, (int) Math.ceil(length / 0.15)));
+            for (int i = 0; i <= samples; i++) {
+                double distance = length * i / samples;
+                Vector sample = rail.railMath.getPosition(distance, false);
+                Vec3d point = new Vec3d(sample.x(), sample.y(), sample.z());
+                double distanceSquared = distanceSquaredToSegment(point, rayStart, rayEnd);
+                if (distanceSquared < bestDistanceSquared) {
+                    bestDistanceSquared = distanceSquared;
+                    bestPoint = point;
+                }
+            }
+        }
+        return bestPoint;
+    }
+
+    private static double distanceSquaredToSegment(Vec3d point, Vec3d start, Vec3d end) {
+        Vec3d segment = end.subtract(start);
+        double lengthSquared = segment.lengthSquared();
+        if (lengthSquared < 1.0E-12) return point.squaredDistanceTo(start);
+        double t = MathHelper.clamp(point.subtract(start).dotProduct(segment) / lengthSquared, 0.0, 1.0);
+        return point.squaredDistanceTo(start.add(segment.multiply(t)));
     }
 }

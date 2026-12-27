@@ -50,8 +50,8 @@ public final class TransponderConfigurationNetworking {
                         throw new IllegalArgumentException("地上子ブロックが見つかりません");
                     if (!terminal.isOwner(player.getUuid())) throw new IllegalArgumentException("設置者本人のみ設定できます");
                     BlockPos railPos = terminalPos.up();
-                    if (player.getWorld().getBlockState(railPos).isAir())
-                        throw new IllegalArgumentException("地上子の直上にレールがありません");
+                    if (player.squaredDistanceTo(anchorX, anchorY, anchorZ) > 64.0)
+                        throw new IllegalArgumentException("設定位置がプレイヤーの操作範囲外です");
                     if (anchorX < railPos.getX() || anchorX > railPos.getX() + 1
                             || anchorY < railPos.getY() || anchorY > railPos.getY() + 1
                             || anchorZ < railPos.getZ() || anchorZ > railPos.getZ() + 1)

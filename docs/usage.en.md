@@ -20,12 +20,12 @@ Artifacts are created only for successful builds and expire after 30 days. CI do
 
 ## Place and configure a transponder
 
-The block ID is `mtr4_atc:transponder`. Place it manually directly beneath a rail. The player who places it becomes its owner.
+The block ID is `mtr4_atc:transponder`. Place it manually directly beneath any point on an MTR rail, including between rail nodes. The player who places it becomes its owner.
 
-- The owner right-clicks the terminal with the transponder brush to open its configuration screen.
+- The owner aims at the MTR rail curve and right-clicks with the transponder brush. Points between rail nodes are selectable; the terminal directly below the selected curve point is configured.
 - Saves are validated on the server. Brush edits from non-owners are rejected.
 - Commands require permission level 2 (operator).
-- Command configuration is rejected if there is no rail/block directly above the terminal.
+- Brush selection uses the client-side MTR `Rail`/`RailMath` curve data and the player's look ray. Place the terminal directly below the point on that curve you intend to configure.
 - Legacy terminals without an owner UUID cannot be edited with the brush; use an operator command.
 
 ### Static mode
