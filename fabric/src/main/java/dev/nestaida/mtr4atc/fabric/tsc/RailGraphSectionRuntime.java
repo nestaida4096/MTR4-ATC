@@ -22,6 +22,8 @@ public final class RailGraphSectionRuntime {
     private static final Map<String, Set<String>> GRAPH_ROUTES_BY_DIMENSION = new ConcurrentHashMap<>();
     private static final Set<String> ORPHANED_GRAPH_ROUTES = ConcurrentHashMap.newKeySet();
     private static final Set<String> CUSTOM_ROUTE_OVERRIDES = ConcurrentHashMap.newKeySet();
+    private static final Set<String> DISABLED_GENERATED_ROUTES = ConcurrentHashMap.newKeySet();
+    private static final Map<String, List<GeneratedRoutePlanner.GeneratedRoute>> GENERATED_ROUTES = new ConcurrentHashMap<>();
 
     private RailGraphSectionRuntime() {}
 
@@ -49,62 +51,107 @@ public final class RailGraphSectionRuntime {
 
         List<TransponderVolume> virtualTransponders = new ArrayList<>();
         Set<String> currentGraphRouteIds = new HashSet<>();
+        Map<String, RailGraphSectionStore.EntryAnchor> anchorsById = new HashMap<>();
+        List<GeneratedRoutePlanner.SectionInput> routeSections = new ArrayList<>();
         for (RailGraphSectionStore.Section stored : store.sections) {
-            if (!dimension.equals(stored.dimension)) continue;
-            RailGraphSectionOccupancyTracker.SectionGeometry geometry = byId.get(stored.sectionId);
-            if (geometry == null || !geometry.available() || stored.entryAnchors == null) continue;
-            BlockSectionId sectionId = geometry.sectionId();
+            if (!dimension.equals(stored.dimension) || !stored.enabled) continue;
+            RailGraphSectionOccupancyTracker.SectionGeometry sectionGeometry = byId.get(stored.sectionId);
+            if (sectionGeometry == null || !sectionGeometry.available() || stored.entryAnchors == null) continue;
+            Set<RailEdgeId> selectedEdges = new HashSet<>();
+            for (String value : stored.edges) selectedEdges.add(RailEdgeId.parse(value));
+            List<GeneratedRoutePlanner.EntryInput> entries = new ArrayList<>();
             for (RailGraphSectionStore.EntryAnchor anchor : stored.entryAnchors) {
                 RailNodeId node = new RailNodeId(anchor.x, anchor.y, anchor.z);
-                if (!graph.nodes().contains(node)) continue;
-                Set<RailEdgeId> selectedEdges = new HashSet<>();
-                for (String value : stored.edges) selectedEdges.add(RailEdgeId.parse(value));
-                Vec3 approach = externalApproachPoint(graph, selectedEdges, node, anchor.approachEdge);
-                if (approach == null) continue;
-                String routeId = routeId(stored.sectionId, anchor.transponderId);
-                currentGraphRouteIds.add(routeId);
-                GRAPH_ROUTE_SECTIONS.put(routeId, sectionId);
-                BlockSectionId nextSection = nextSection(graph, stored, anchor, sectionByEdge);
-                String routeSignature = nextSection == null ? "-" : nextSection.value();
-                boolean defaultConfigured = routes.isConfigured(routeId);
-                String previousSignature = ROUTE_SIGNATURES.get(routeId);
-                if (defaultConfigured && previousSignature != null && !previousSignature.equals(routeSignature)) {
-                    if (routes.isActive(routeId)) {
-                        interlocking.setAvailable(sectionId, false);
-                        continue;
-                    }
-                    routes.unregister(routeId);
-                    defaultConfigured = false;
-                }
-                boolean customBinding = !defaultConfigured && (routes.isTransponderConfigured(anchor.transponderId)
-                        || CUSTOM_ROUTE_OVERRIDES.contains(dimension + "#" + anchor.transponderId));
-                if (!defaultConfigured && !customBinding) {
-                    try {
-                        routes.register(anchor.transponderId,
-                                new GroundRoute(routeId, Set.of(sectionId), Set.of()),
-                                sectionId, nextSection,
-                                new SignalOutputTable(Map.of(
-                                        SignalAspect.STOP, new SignalValue(0),
-                                        SignalAspect.CAUTION, new SignalValue(1),
-                                        SignalAspect.PROCEED, new SignalValue(2))));
-                        ROUTE_SIGNATURES.put(routeId, routeSignature);
-                    } catch (IllegalArgumentException exception) {
-                        Mtr4AtcFabric.LOGGER.warn("Could not activate graph ATC entry {}: {}",
-                                anchor.transponderId, exception.getMessage());
-                        continue;
-                    }
-                } else if (defaultConfigured) {
-                    ROUTE_SIGNATURES.putIfAbsent(routeId, routeSignature);
-                }
-                double radius = 0.8;
-                double directionX = anchor.x - approach.x();
-                double directionY = anchor.y - approach.y();
-                double directionZ = anchor.z - approach.z();
-                virtualTransponders.add(new TransponderVolume(dimension, anchor.transponderId,
-                        approach.x() - radius, approach.y() - radius, approach.z() - radius,
-                        approach.x() + radius, approach.y() + radius, approach.z() + radius,
-                        new SignalValue(0), directionX, directionY, directionZ, true));
+                if (anchor.approachEdge == null || anchor.approachEdge.isBlank()) continue;
+                RailEdgeId approachEdge = RailEdgeId.parse(anchor.approachEdge);
+                if (!graph.nodes().contains(node) || !graph.connectedEdges(node).contains(approachEdge)) continue;
+                entries.add(new GeneratedRoutePlanner.EntryInput(anchor.transponderId, node, approachEdge));
+                anchorsById.put(anchor.transponderId, anchor);
             }
+            routeSections.add(new GeneratedRoutePlanner.SectionInput(stored.sectionId, true, selectedEdges, entries));
+        }
+
+        final List<GeneratedRoutePlanner.GeneratedRoute> generatedRoutes;
+        try {
+            generatedRoutes = GeneratedRoutePlanner.generate(graph, routeSections);
+            GENERATED_ROUTES.put(dimension, generatedRoutes);
+        } catch (IllegalArgumentException exception) {
+            GENERATED_ROUTES.put(dimension, List.of());
+            for (RailGraphSectionOccupancyTracker.SectionGeometry section : geometries) {
+                if (section.available()) interlocking.setAvailable(section.sectionId(), false);
+            }
+            Mtr4AtcFabric.LOGGER.warn("Automatic route generation failed closed for {}: {}", dimension, exception.getMessage());
+            return List.of();
+        }
+
+        for (GeneratedRoutePlanner.GeneratedRoute generated : generatedRoutes) {
+            RailGraphSectionStore.EntryAnchor anchor = anchorsById.get(generated.entryId());
+            if (anchor == null) continue;
+            String firstSectionId = generated.sectionIds().get(0);
+            RailGraphSectionStore.Section stored = store.sections.stream()
+                    .filter(section -> section.sectionId.equals(firstSectionId) && dimension.equals(section.dimension))
+                    .findFirst().orElse(null);
+            if (stored == null) continue;
+            Set<RailEdgeId> selectedEdges = new HashSet<>();
+            for (String value : stored.edges) selectedEdges.add(RailEdgeId.parse(value));
+            Vec3 approach = externalApproachPoint(graph, selectedEdges,
+                    generated.entryNode(), generated.approachEdge().value());
+            if (approach == null) continue;
+
+            String routeId = generated.id();
+            String transponderId = generated.transponderId();
+            currentGraphRouteIds.add(routeId);
+            BlockSectionId protectedSection = new BlockSectionId(firstSectionId);
+            GRAPH_ROUTE_SECTIONS.put(routeId, protectedSection);
+            if (DISABLED_GENERATED_ROUTES.contains(routeId)) {
+                if (routes.isActive(routeId)) {
+                    interlocking.setAvailable(protectedSection, false);
+                    continue;
+                }
+                if (routes.isConfigured(routeId)) routes.unregister(routeId);
+                ROUTE_SIGNATURES.remove(routeId);
+                continue;
+            }
+            Set<BlockSectionId> reservedSections = new HashSet<>();
+            for (String sectionId : generated.sectionIds()) reservedSections.add(new BlockSectionId(sectionId));
+            String routeSignature = String.join(">", generated.sectionIds()) + "|" + generated.transitions();
+            boolean configured = routes.isConfigured(routeId);
+            String previousSignature = ROUTE_SIGNATURES.get(routeId);
+            if (configured && previousSignature != null && !previousSignature.equals(routeSignature)) {
+                if (routes.isActive(routeId)) {
+                    interlocking.setAvailable(protectedSection, false);
+                    continue;
+                }
+                routes.unregister(routeId);
+                configured = false;
+            }
+            if (!configured) {
+                try {
+                    routes.register(transponderId,
+                            new GroundRoute(routeId, reservedSections, generated.conflictingRouteIds()),
+                            protectedSection, null,
+                            new SignalOutputTable(Map.of(
+                                    SignalAspect.STOP, new SignalValue(0),
+                                    SignalAspect.CAUTION, new SignalValue(1),
+                                    SignalAspect.PROCEED, new SignalValue(2))));
+                    ROUTE_SIGNATURES.put(routeId, routeSignature);
+                } catch (IllegalArgumentException exception) {
+                    Mtr4AtcFabric.LOGGER.warn("Could not activate generated route {}: {}", routeId, exception.getMessage());
+                    for (BlockSectionId sectionId : reservedSections) interlocking.setAvailable(sectionId, false);
+                    continue;
+                }
+            } else {
+                ROUTE_SIGNATURES.putIfAbsent(routeId, routeSignature);
+            }
+
+            double radius = 0.8;
+            double directionX = generated.entryNode().x() - approach.x();
+            double directionY = generated.entryNode().y() - approach.y();
+            double directionZ = generated.entryNode().z() - approach.z();
+            virtualTransponders.add(new TransponderVolume(dimension, transponderId,
+                    approach.x() - radius, approach.y() - radius, approach.z() - radius,
+                    approach.x() + radius, approach.y() + radius, approach.z() + radius,
+                    new SignalValue(0), directionX, directionY, directionZ, true));
         }
         Set<String> previousGraphRoutes = GRAPH_ROUTES_BY_DIMENSION.put(dimension, Set.copyOf(currentGraphRouteIds));
         if (previousGraphRoutes != null) {
@@ -133,6 +180,55 @@ public final class RailGraphSectionRuntime {
             ORPHANED_GRAPH_ROUTES.remove(orphaned);
         }
         return List.copyOf(virtualTransponders);
+    }
+
+    public static List<GeneratedRoutePlanner.GeneratedRoute> generatedRoutes(String dimension) {
+        return GENERATED_ROUTES.getOrDefault(dimension, List.of());
+    }
+
+    public static boolean isGeneratedRouteDisabled(String routeId) {
+        return DISABLED_GENERATED_ROUTES.contains(routeId);
+    }
+
+    public static boolean setGeneratedRouteEnabled(String dimension, String routeId, boolean enabled) {
+        boolean known = generatedRoutes(dimension).stream().anyMatch(route -> route.id().equals(routeId));
+        if (!known) return false;
+        if (enabled) DISABLED_GENERATED_ROUTES.remove(routeId);
+        else DISABLED_GENERATED_ROUTES.add(routeId);
+        return true;
+    }
+
+    public static Map<String, Vec3> generatedTransponderPositions(String dimension) {
+        RailGraphSnapshot graph = TscRailGraphBridge.snapshot(dimension).orElse(null);
+        if (graph == null) return Map.of();
+        CachedStore store = loadStore(dimension);
+        Map<String, Vec3> positions = new HashMap<>();
+        for (GeneratedRoutePlanner.GeneratedRoute route : generatedRoutes(dimension)) {
+            RailGraphSectionStore.Section section = store.sections.stream()
+                    .filter(value -> value.sectionId.equals(route.sectionIds().get(0))
+                            && dimension.equals(value.dimension)).findFirst().orElse(null);
+            if (section == null || section.entryAnchors == null) continue;
+            RailGraphSectionStore.EntryAnchor anchor = section.entryAnchors.stream()
+                    .filter(value -> value.transponderId.equals(route.entryId())).findFirst().orElse(null);
+            if (anchor == null) continue;
+            Set<RailEdgeId> selected = new HashSet<>();
+            for (String value : section.edges) selected.add(RailEdgeId.parse(value));
+            Vec3 approach = externalApproachPoint(graph, selected, route.entryNode(), route.approachEdge().value());
+            if (approach != null) positions.put(route.transponderId(), approach);
+        }
+        return Map.copyOf(positions);
+    }
+
+    public static Map<String, Vec3> generatedTransponderDirections(String dimension) {
+        Map<String, Vec3> positions = generatedTransponderPositions(dimension);
+        Map<String, Vec3> directions = new HashMap<>();
+        for (GeneratedRoutePlanner.GeneratedRoute route : generatedRoutes(dimension)) {
+            Vec3 approach = positions.get(route.transponderId());
+            if (approach != null) directions.put(route.transponderId(), new Vec3(
+                    route.entryNode().x() - approach.x(), route.entryNode().y() - approach.y(),
+                    route.entryNode().z() - approach.z()));
+        }
+        return Map.copyOf(directions);
     }
 
     public static void prepareCustomRoute(String dimension, String transponderId, GroundRouteSignalRuntime routes) {
@@ -382,6 +478,7 @@ public final class RailGraphSectionRuntime {
     public static void clearCustomRouteOverrides() { CUSTOM_ROUTE_OVERRIDES.clear(); }
 
     public static void invalidate(String dimension) {
+        GENERATED_ROUTES.remove(dimension);
         STORES.remove(dimension);
         GEOMETRIES.remove(dimension);
     }

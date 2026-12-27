@@ -483,7 +483,15 @@ public final class AtcConfigurationNetworking {
 
     private static void setRouteEnabled(ServerPlayerEntity player, String dimension, String routeId, boolean enabled) throws IOException {
         RouteConfigStore.RouteConfig old = findRoute(dimension, routeId);
-        if (old == null) throw new IOException("Selected route no longer exists.");
+        if (old == null) {
+            if (VehicleSnapshotBridge.isRouteActive(dimension, routeId))
+                throw new IOException("This route currently holds a reservation. Wait until it is released before changing its state.");
+            if (!dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime
+                    .setGeneratedRouteEnabled(dimension, routeId, enabled))
+                throw new IOException("Selected generated route no longer exists; refresh the map.");
+            if (!enabled) VehicleSnapshotBridge.removeRoute(dimension, routeId);
+            return;
+        }
         if (old.isEnabled() == enabled) return;
         if (VehicleSnapshotBridge.isRouteActive(dimension, routeId))
             throw new IOException("This route currently holds a reservation. Wait until it is released before changing its state.");
@@ -606,6 +614,15 @@ public final class AtcConfigurationNetworking {
                             new BlockPos((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z())),
                             0, true, true, false, virtualDirections.getOrDefault(entry.getKey(), new Vec3(0, 0, 0))));
                 });
+        Map<String, Vec3> generatedDirections =
+                dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.generatedTransponderDirections(dimension);
+        dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.generatedTransponderPositions(dimension)
+                .entrySet().stream().sorted(Map.Entry.comparingByKey()).limit(4096).forEach(entry -> {
+                    Vec3 point = entry.getValue();
+                    transponderEntries.putIfAbsent(entry.getKey(), new TransponderEntry(entry.getKey(),
+                            new BlockPos((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z())),
+                            0, true, true, false, generatedDirections.getOrDefault(entry.getKey(), new Vec3(0, 0, 0))));
+                });
         if (previewPlans != null && !previewPlans.isEmpty()) {
             RailGraphSnapshot current = TscRailGraphBridge.snapshot(dimension).orElse(null);
             for (RailGraphSectionPlan previewPlan : previewPlans) {
@@ -650,8 +667,12 @@ public final class AtcConfigurationNetworking {
             out.writeDouble(transponder.directionY());
             out.writeDouble(transponder.directionZ());
         }
-        out.writeVarInt(routes.size());
+        List<dev.nestaida.mtr4atc.common.GeneratedRoutePlanner.GeneratedRoute> generatedRoutes =
+                dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.generatedRoutes(dimension);
+        out.writeVarInt(Math.min(256, routes.size() + generatedRoutes.size()));
+        int writtenRoutes = 0;
         for (RouteConfigStore.RouteConfig route : routes) {
+            if (writtenRoutes++ >= 256) break;
             out.writeString(route.routeId, 128);
             out.writeBoolean(route.isEnabled());
             boolean ready = route.isEnabled() && VehicleSnapshotBridge.isRouteConfigured(dimension, route.routeId)
@@ -667,6 +688,25 @@ public final class AtcConfigurationNetworking {
             route.sections.forEach(id -> out.writeString(id, 128));
             out.writeVarInt(route.conflicts.size());
             route.conflicts.forEach(id -> out.writeString(id, 128));
+        }
+        for (var route : generatedRoutes) {
+            if (writtenRoutes++ >= 256) break;
+            String protectedId = route.sectionIds().get(0);
+            boolean routeEnabled = !dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime
+                    .isGeneratedRouteDisabled(route.id());
+            out.writeString(route.id(), 128);
+            out.writeBoolean(routeEnabled);
+            boolean ready = routeEnabled && VehicleSnapshotBridge.isRouteConfigured(dimension, route.id())
+                    && sentTransponderIds.contains(route.transponderId())
+                    && sentSectionIds.containsAll(route.sectionIds()) && sentSectionIds.contains(protectedId);
+            out.writeBoolean(ready);
+            out.writeString(route.transponderId(), 128);
+            out.writeString(protectedId, 128);
+            out.writeBoolean(false);
+            out.writeVarInt(route.sectionIds().size());
+            route.sectionIds().forEach(id -> out.writeString(id, 128));
+            out.writeVarInt(route.conflictingRouteIds().size());
+            route.conflictingRouteIds().forEach(id -> out.writeString(id, 128));
         }
         java.util.Map<String, String> sectionOwnerByEdge = new java.util.HashMap<>();
         List<RailGraphSectionStore.Section> graphSections;

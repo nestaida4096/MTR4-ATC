@@ -1,0 +1,183 @@
+package dev.nestaida.mtr4atc.common;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.*;
+
+/**
+ * Derives directional route alternatives from enabled block sections and TSC node connectivity.
+ * The planner is pure: it never consults Minecraft worlds or chunks.
+ */
+public final class GeneratedRoutePlanner {
+    private static final int MAX_ROUTES = 4096;
+    private static final int MAX_ROUTE_SECTIONS = 32;
+
+    private GeneratedRoutePlanner() {}
+
+    public static List<GeneratedRoute> generate(RailGraphSnapshot graph, Collection<SectionInput> source) {
+        Objects.requireNonNull(graph, "graph");
+        Objects.requireNonNull(source, "source");
+        Map<String, SectionInput> sections = new TreeMap<>();
+        Map<RailNodeId, Set<String>> sectionsAtNode = new TreeMap<>();
+        for (SectionInput section : source) {
+            if (!section.enabled()) continue;
+            if (sections.putIfAbsent(section.id(), section) != null)
+                throw new IllegalArgumentException("Duplicate enabled section: " + section.id());
+            if (section.edges().isEmpty()) throw new IllegalArgumentException("Enabled section has no rails: " + section.id());
+            for (RailEdgeId id : section.edges()) {
+                RailGraphEdge edge = graph.edge(id).orElseThrow(
+                        () -> new IllegalArgumentException("Section references missing or stale rail: " + id.value()));
+                sectionsAtNode.computeIfAbsent(edge.first(), ignored -> new TreeSet<>()).add(section.id());
+                sectionsAtNode.computeIfAbsent(edge.second(), ignored -> new TreeSet<>()).add(section.id());
+            }
+        }
+
+        List<Seed> seeds = new ArrayList<>();
+        for (SectionInput section : sections.values()) {
+            for (EntryInput entry : section.entries()) {
+                if (entry.approachEdge() == null || section.edges().contains(entry.approachEdge()))
+                    throw new IllegalArgumentException("Entry approach is missing or inside its protected section: " + entry.id());
+                if (!graph.connectedEdges(entry.node()).contains(entry.approachEdge()))
+                    throw new IllegalArgumentException("Entry approach is not connected to its boundary: " + entry.id());
+                if (!touches(section, graph, entry.node()))
+                    throw new IllegalArgumentException("Entry boundary is not part of its section: " + entry.id());
+                seeds.add(new Seed(section.id(), entry));
+            }
+        }
+        seeds.sort(Comparator.comparing((Seed seed) -> seed.sectionId)
+                .thenComparing(seed -> seed.entry.id()));
+
+        List<Draft> drafts = new ArrayList<>();
+        for (Seed seed : seeds) {
+            walk(graph, sections, sectionsAtNode, seed, seed.sectionId, seed.entry.node(),
+                    new ArrayList<>(List.of(seed.sectionId)), new ArrayList<>(), drafts);
+            if (drafts.size() > MAX_ROUTES) throw new IllegalArgumentException("Generated route count exceeds safety limit");
+        }
+
+        Map<String, Set<String>> conflicts = new TreeMap<>();
+        for (int i = 0; i < drafts.size(); i++) {
+            Draft left = drafts.get(i);
+            Set<String> leftSections = Set.copyOf(left.sectionIds);
+            for (int j = i + 1; j < drafts.size(); j++) {
+                Draft right = drafts.get(j);
+                boolean sharedSection = right.sectionIds.stream().anyMatch(leftSections::contains);
+                boolean incompatibleBranch = left.entry.id().equals(right.entry.id())
+                        && !left.transitions.equals(right.transitions);
+                if (sharedSection || incompatibleBranch) {
+                    conflicts.computeIfAbsent(left.id, ignored -> new TreeSet<>()).add(right.id);
+                    conflicts.computeIfAbsent(right.id, ignored -> new TreeSet<>()).add(left.id);
+                }
+            }
+        }
+
+        List<GeneratedRoute> result = new ArrayList<>(drafts.size());
+        for (Draft draft : drafts) {
+            String trigger = "vtr-" + digest(graph.dimension() + "|" + draft.id + "|" + draft.entry.id()).substring(0, 24);
+            result.add(new GeneratedRoute(draft.id, trigger, graph.dimension(), graph.revision(),
+                    draft.entry.id(), draft.entry.node(), draft.entry.approachEdge(),
+                    draft.sectionIds, draft.transitions, conflicts.getOrDefault(draft.id, Set.of())));
+        }
+        result.sort(Comparator.comparing(GeneratedRoute::id));
+        return List.copyOf(result);
+    }
+
+    private static void walk(RailGraphSnapshot graph, Map<String, SectionInput> sections,
+                             Map<RailNodeId, Set<String>> sectionsAtNode, Seed seed,
+                             String current, RailNodeId entryNode, List<String> path,
+                             List<Transition> transitions, List<Draft> output) {
+        if (path.size() >= MAX_ROUTE_SECTIONS) {
+            addDraft(graph, seed, path, transitions, output);
+            return;
+        }
+        List<Transition> outgoing = new ArrayList<>();
+        SectionInput section = sections.get(current);
+        for (RailEdgeId id : section.edges()) {
+            RailGraphEdge edge = graph.edge(id).orElseThrow();
+            for (RailNodeId node : List.of(edge.first(), edge.second())) {
+                if (node.equals(entryNode)) continue;
+                for (String next : sectionsAtNode.getOrDefault(node, Set.of())) {
+                    if (next.equals(current) || path.contains(next)) continue;
+                    outgoing.add(new Transition(current, next, node));
+                }
+            }
+        }
+        outgoing = outgoing.stream().distinct()
+                .sorted(Comparator.comparing(Transition::node)
+                        .thenComparing(Transition::toSection)).toList();
+        if (outgoing.isEmpty()) {
+            addDraft(graph, seed, path, transitions, output);
+            return;
+        }
+        for (Transition transition : outgoing) {
+            List<String> nextPath = new ArrayList<>(path);
+            nextPath.add(transition.toSection());
+            List<Transition> nextTransitions = new ArrayList<>(transitions);
+            nextTransitions.add(transition);
+            walk(graph, sections, sectionsAtNode, seed, transition.toSection(),
+                    transition.node(), nextPath, nextTransitions, output);
+            if (output.size() > MAX_ROUTES) throw new IllegalArgumentException("Generated route count exceeds safety limit");
+        }
+    }
+
+    private static void addDraft(RailGraphSnapshot graph, Seed seed, List<String> path,
+                                 List<Transition> transitions, List<Draft> output) {
+        String canonical = graph.dimension() + "|" + seed.sectionId + "|" + seed.entry.id() + "|"
+                + seed.entry.node().value() + "|" + seed.entry.approachEdge().value() + "|"
+                + String.join(">", path) + "|" + transitions.stream()
+                .map(t -> t.fromSection() + "@" + t.node().value() + ">" + t.toSection())
+                .reduce((a, b) -> a + ";" + b).orElse("");
+        output.add(new Draft("auto-" + digest(canonical).substring(0, 24),
+                seed.entry, List.copyOf(path), List.copyOf(transitions)));
+    }
+
+    private static boolean touches(SectionInput section, RailGraphSnapshot graph, RailNodeId node) {
+        for (RailEdgeId id : section.edges()) {
+            RailGraphEdge edge = graph.edge(id).orElseThrow();
+            if (edge.first().equals(node) || edge.second().equals(node)) return true;
+        }
+        return false;
+    }
+
+    private static String digest(String value) {
+        try {
+            byte[] bytes = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+            StringBuilder out = new StringBuilder(bytes.length * 2);
+            for (byte b : bytes) out.append(String.format(Locale.ROOT, "%02x", b));
+            return out.toString();
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is unavailable", exception);
+        }
+    }
+
+    public record SectionInput(String id, boolean enabled, Set<RailEdgeId> edges, List<EntryInput> entries) {
+        public SectionInput {
+            if (id == null || id.isBlank()) throw new IllegalArgumentException("Section ID is required");
+            edges = Set.copyOf(edges);
+            entries = List.copyOf(entries);
+        }
+    }
+
+    public record EntryInput(String id, RailNodeId node, RailEdgeId approachEdge) {
+        public EntryInput {
+            if (id == null || id.isBlank()) throw new IllegalArgumentException("Entry ID is required");
+            Objects.requireNonNull(node);
+            Objects.requireNonNull(approachEdge);
+        }
+    }
+
+    public record Transition(String fromSection, String toSection, RailNodeId node) {}
+    public record GeneratedRoute(String id, String transponderId, String dimension, long graphRevision,
+                                 String entryId, RailNodeId entryNode, RailEdgeId approachEdge,
+                                 List<String> sectionIds, List<Transition> transitions,
+                                 Set<String> conflictingRouteIds) {
+        public GeneratedRoute {
+            sectionIds = List.copyOf(sectionIds);
+            transitions = List.copyOf(transitions);
+            conflictingRouteIds = Set.copyOf(conflictingRouteIds);
+        }
+    }
+
+    private record Seed(String sectionId, EntryInput entry) {}
+    private record Draft(String id, EntryInput entry, List<String> sectionIds, List<Transition> transitions) {}
+}
