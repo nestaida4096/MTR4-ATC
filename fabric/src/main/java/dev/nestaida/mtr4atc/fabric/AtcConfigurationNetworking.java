@@ -80,7 +80,7 @@ public final class AtcConfigurationNetworking {
                 RailGraphSectionStore.validatePlan(mergePreview, ids);
                 sendSnapshot(player, "Merge preview: " + mergePreview.edges().size() + " rails, "
                         + mergePreview.entryAnchors().size() + " directional virtual entries.",
-                        pageCenterX, pageCenterZ, pageRadius, false, List.of(mergePreview));
+                        pageCenterX, pageCenterZ, pageRadius, sectionEnabled, List.of(mergePreview));
                 return;
             }
             if (action == 8) {
@@ -108,6 +108,7 @@ public final class AtcConfigurationNetworking {
                 if (!Double.isFinite(pageCenterX) || !Double.isFinite(pageCenterZ)
                         || !Double.isFinite(pageRadius) || pageRadius < 64 || pageRadius > 4096)
                     throw new IllegalArgumentException("Invalid merge preview viewport bounds");
+                sectionEnabled = buf.readBoolean();
             }
             if (action == 7) {
                 sectionOperation = bounded(buf.readVarInt(), 0, 6, "section operation");
