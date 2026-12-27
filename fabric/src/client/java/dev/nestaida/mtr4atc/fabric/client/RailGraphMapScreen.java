@@ -21,6 +21,8 @@ public final class RailGraphMapScreen extends UiEngineScreen {
     private final String previewTransponderId;
     private final String previewLabel;
     private final Screen returnScreen;
+    private final List<String> mergePreviewSectionIds;
+    private final AtcClientNetworking.Snapshot initialSnapshot;
     private boolean sourceSelectionInitialized;
     private double scale = 5;
     private double centerX, centerZ;
@@ -33,7 +35,7 @@ public final class RailGraphMapScreen extends UiEngineScreen {
     public RailGraphMapScreen() { this(null, false, Set.of(), Set.of(), "", "", null); }
 
     public RailGraphMapScreen(String sourceSectionId, boolean splitMode) {
-        this(sourceSectionId, splitMode, Set.of(), Set.of(), "", "", null);
+        this(sourceSectionId, splitMode, Set.of(), Set.of(), "", "", null, List.of(), null);
     }
 
     public RailGraphMapScreen(Set<String> routeSections, String transponderId, String previewLabel) {
@@ -42,17 +44,24 @@ public final class RailGraphMapScreen extends UiEngineScreen {
 
     public RailGraphMapScreen(Set<String> routeSections, Set<String> conflictSections,
                               String transponderId, String previewLabel) {
-        this(null, false, routeSections, conflictSections, transponderId, previewLabel, null);
+        this(null, false, routeSections, conflictSections, transponderId, previewLabel, null, List.of(), null);
     }
 
     public RailGraphMapScreen(Set<String> routeSections, Set<String> conflictSections,
                               String transponderId, String previewLabel, Screen returnScreen) {
-        this(null, false, routeSections, conflictSections, transponderId, previewLabel, returnScreen);
+        this(null, false, routeSections, conflictSections, transponderId, previewLabel, returnScreen, List.of(), null);
+    }
+
+    public RailGraphMapScreen(List<String> mergePreviewSectionIds,
+                              AtcClientNetworking.Snapshot initialSnapshot, Screen returnScreen) {
+        this(null, false, Set.of("preview"), Set.of(), "", "閉塞統合プレビュー",
+                returnScreen, mergePreviewSectionIds, initialSnapshot);
     }
 
     private RailGraphMapScreen(String sourceSectionId, boolean splitMode, Set<String> routeSections,
                                Set<String> conflictSections, String transponderId, String previewLabel,
-                               Screen returnScreen) {
+                               Screen returnScreen, List<String> mergePreviewSectionIds,
+                               AtcClientNetworking.Snapshot initialSnapshot) {
         super(Text.literal("MTR4-ATC Rail Graph"));
         this.sourceSectionId = sourceSectionId;
         this.splitMode = splitMode;
@@ -61,6 +70,8 @@ public final class RailGraphMapScreen extends UiEngineScreen {
         this.previewTransponderId = transponderId == null ? "" : transponderId;
         this.previewLabel = previewLabel == null ? "" : previewLabel;
         this.returnScreen = returnScreen;
+        this.mergePreviewSectionIds = List.copyOf(mergePreviewSectionIds);
+        this.initialSnapshot = initialSnapshot;
     }
 
     @Override protected UiNode createUi() {
@@ -88,7 +99,16 @@ public final class RailGraphMapScreen extends UiEngineScreen {
             else if (!hadGraph) status = "TSCレールグラフを取得しました。";
             relayout();
         });
-        AtcClientNetworking.refreshGraphOverview();
+        if (initialSnapshot != null) {
+            snapshot = initialSnapshot;
+            fitGraph();
+            status = initialSnapshot.status();
+            relayout();
+        } else if (!mergePreviewSectionIds.isEmpty()) {
+            requestMergePreview(true);
+        } else {
+            AtcClientNetworking.refreshGraphOverview();
+        }
     }
 
     @Override public void removed() {
@@ -125,7 +145,14 @@ public final class RailGraphMapScreen extends UiEngineScreen {
         if (now - lastPageRequestNanos < 150_000_000L) return;
         lastPageRequestNanos = now;
         double radius = Math.max(width, height) / Math.max(0.25, scale) * 0.75;
-        AtcClientNetworking.refreshGraphPage(centerX, centerZ, Math.max(64, Math.min(4096, radius)));
+        if (!mergePreviewSectionIds.isEmpty()) requestMergePreview(false);
+        else AtcClientNetworking.refreshGraphPage(centerX, centerZ, Math.max(64, Math.min(4096, radius)));
+    }
+
+    private void requestMergePreview(boolean overview) {
+        double radius = overview ? 4096 : Math.max(width, height) / Math.max(0.05, scale) * 0.75;
+        AtcClientNetworking.previewGraphMerge(snapshot.graphRevision(), mergePreviewSectionIds,
+                centerX, centerZ, Math.max(64, Math.min(4096, radius)), overview);
     }
 
     private double screenX(double worldX) { return width * 0.5 + (worldX - centerX) * scale; }
@@ -162,7 +189,9 @@ public final class RailGraphMapScreen extends UiEngineScreen {
         context.fill(180, 5, 250, 28, 0xFF59413C);
         context.drawText(textRenderer, "選択解除", 187, 12, 0xFFFFFFFF, true);
         context.fill(256, 5, 330, 28, 0xFF34495E);
-        context.drawText(textRenderer, returnScreen == null ? "進路管理" : "進路編集へ戻る", 262, 12, 0xFFFFFFFF, true);
+        context.drawText(textRenderer, returnScreen == null ? "進路管理"
+                : returnScreen instanceof AtcManagementScreen ? "進路編集へ戻る" : "閉塞管理へ戻る",
+                262, 12, 0xFFFFFFFF, true);
         context.fill(336, 5, 424, 28, 0xFF34495E);
         context.drawText(textRenderer, "閉塞管理", 350, 12, 0xFFFFFFFF, true);
         context.fill(430, 5, 500, 28, 0xFF594F35);
@@ -223,7 +252,8 @@ public final class RailGraphMapScreen extends UiEngineScreen {
             if (x >= 8 && x <= 76) {
                 fitted = false;
                 status = "全ネットワーク概要を取得しています...";
-                AtcClientNetworking.refreshGraphOverview();
+                if (!mergePreviewSectionIds.isEmpty()) requestMergePreview(true);
+                else AtcClientNetworking.refreshGraphOverview();
                 return true;
             }
             if (x >= 82 && x <= 174) {
