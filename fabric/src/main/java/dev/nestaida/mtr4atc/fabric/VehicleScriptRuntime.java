@@ -82,11 +82,9 @@ public final class VehicleScriptRuntime {
                 int max = Math.max(0, Vehicle.MAX_POWER_LEVEL);
                 invoker.mtr4atc$setPowerLevel(Math.max(0, Math.min(max, action.powerLevel())));
             }
-            if (action.speedTarget() == null) {
-                SPEED_LIMITS.remove(vehicle);
-            } else {
-                SPEED_LIMITS.put(vehicle, AtcSpeedLimit.kmhToMetersPerMillisecond(action.speedTarget()));
-            }
+            Double speedLimit = AtcSpeedLimit.kmhToMetersPerMillisecondOrNull(action.speedTarget());
+            if (speedLimit == null) SPEED_LIMITS.remove(vehicle);
+            else SPEED_LIMITS.put(vehicle, speedLimit);
             EXECUTED.increment();
             return true;
         } catch (RuntimeException exception) {
