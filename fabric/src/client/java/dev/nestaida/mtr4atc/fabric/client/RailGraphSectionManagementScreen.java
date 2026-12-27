@@ -16,6 +16,7 @@ public final class RailGraphSectionManagementScreen extends UiEngineScreen {
             new AtcClientNetworking.Snapshot("Loading graph sections...", List.of(), List.of(), List.of());
     private final Set<String> selected = new LinkedHashSet<>();
     private String labelDraft = "";
+    private boolean mergePreviewReady;
 
     public RailGraphSectionManagementScreen() { super(Text.literal("MTR4-ATC Graph Sections")); }
 
@@ -61,6 +62,7 @@ public final class RailGraphSectionManagementScreen extends UiEngineScreen {
         bindClick("duplicate", () -> operateSingle(2));
         bindClick("delete", () -> operateSingle(1));
         bindClick("merge", this::merge);
+        if (component("merge") != null && mergePreviewReady) component("merge").setText("統合を適用");
         bindClick("edit", () -> openMap(false));
         bindClick("split", () -> openMap(true));
         bindClick("close", () -> MinecraftClient.getInstance().setScreen(new RailGraphMapScreen()));
@@ -81,6 +83,18 @@ public final class RailGraphSectionManagementScreen extends UiEngineScreen {
         value.graphSections().forEach(section -> present.add(section.id()));
         selected.retainAll(present);
         UiNode status = component("status");
+        if (value.status().startsWith("Merge preview:")) {
+            mergePreviewReady = true;
+            if (component("merge") != null) component("merge").setText("統合を適用");
+            status("統合結果のプレビューを地図に表示します。");
+            rebuildList();
+            MinecraftClient.getInstance().setScreen(new RailGraphMapScreen(selectedIds(), value, this));
+            return;
+        }
+        if (value.status().startsWith("Graph section operation completed") || value.status().startsWith("Rejected:")) {
+            mergePreviewReady = false;
+            if (component("merge") != null) component("merge").setText("統合プレビュー");
+        }
         if (status != null) status.setText(value.graphAvailable() ? value.status() : value.graphStatus());
         rebuildList();
         relayout();
@@ -106,13 +120,19 @@ public final class RailGraphSectionManagementScreen extends UiEngineScreen {
             check.tooltip("保存済みレール閉塞");
             check.onClick(() -> {
                 if (check.checked()) {
+                    mergePreviewReady = false;
+                    if (component("merge") != null) component("merge").setText("統合プレビュー");
                     selected.add(id);
                     if (selected.size() == 1) {
                         labelDraft = section.label();
                         UiNode name = component("section-name");
                         if (name != null) name.setText(labelDraft);
                     }
-                } else selected.remove(id);
+                } else {
+                    mergePreviewReady = false;
+                    if (component("merge") != null) component("merge").setText("統合プレビュー");
+                    selected.remove(id);
+                }
             });
             list.add(check);
             index++;
@@ -155,9 +175,19 @@ public final class RailGraphSectionManagementScreen extends UiEngineScreen {
     private void merge() {
         if (selected.size() < 2) { status("統合する閉塞を2件以上選択してください。"); return; }
         if (selected.size() > 128) { status("一度に統合できる閉塞は最大128件です。"); return; }
-        AtcClientNetworking.manageGraphSections(5, selectedIds(), false,
-                snapshot.graphRevision(), List.of(), "");
-        status("閉塞の接続性・在線・進路参照をサーバーで検証しています...");
+        if (mergePreviewReady) {
+            AtcClientNetworking.manageGraphSections(5, selectedIds(), false,
+                    snapshot.graphRevision(), List.of(), "");
+            mergePreviewReady = false;
+            status("プレビューした統合をサーバーで適用しています...");
+        } else {
+            var player = MinecraftClient.getInstance().player;
+            double centerX = player == null ? 0 : player.getX();
+            double centerZ = player == null ? 0 : player.getZ();
+            AtcClientNetworking.previewGraphMerge(snapshot.graphRevision(), selectedIds(),
+                    centerX, centerZ, 4096, true);
+            status("統合の連結性・進入地上子・重複・在線・進路参照を検証しています...");
+        }
     }
 
     private void openMap(boolean split) {
