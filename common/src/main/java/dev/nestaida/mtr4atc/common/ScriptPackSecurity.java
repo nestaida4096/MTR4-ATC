@@ -24,7 +24,10 @@ import java.util.regex.Pattern;
  */
 public final class ScriptPackSecurity {
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
-    private static final Pattern PACK_ID = Pattern.compile("[A-Za-z0-9._-]{1,128}");
+    private static boolean validPackId(String value) {
+        return value != null && !value.isBlank() && value.length() <= 128
+                && value.chars().noneMatch(Character::isISOControl);
+    }
 
     private ScriptPackSecurity() {}
 
@@ -52,7 +55,7 @@ public final class ScriptPackSecurity {
 
     public record Manifest(String packId, int apiVersion, String version, List<Descriptor> scripts) {
         public Manifest {
-            if (packId == null || !PACK_ID.matcher(packId).matches())
+            if (!validPackId(packId))
                 throw new IllegalArgumentException("Invalid pack ID");
             if (apiVersion != 1) throw new IllegalArgumentException("Unsupported script-pack API version");
             if (version == null || version.isBlank() || version.length() > 64)
@@ -97,7 +100,7 @@ public final class ScriptPackSecurity {
 
     public record Approval(String packId, String manifestSha256) {
         public Approval {
-            if (packId == null || !PACK_ID.matcher(packId).matches()
+            if (!validPackId(packId)
                     || manifestSha256 == null || !SHA256.matcher(manifestSha256).matches()) {
                 throw new IllegalArgumentException("Invalid script-pack approval");
             }
