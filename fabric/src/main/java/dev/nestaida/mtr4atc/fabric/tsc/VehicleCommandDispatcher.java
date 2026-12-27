@@ -114,6 +114,13 @@ public final class VehicleCommandDispatcher {
 
     public record NearbyVehicle(dev.nestaida.mtr4atc.common.VehicleSnapshot snapshot, double distanceSquared) {}
 
+    public static Double speedLimitKmh(String dimension, long consistId) {
+        Target target = TARGETS.get(new Key(dimension, consistId));
+        if (target == null) return null;
+        double limit = VehicleScriptRuntime.speedLimitKmh(target.vehicle);
+        return Double.isFinite(limit) ? limit : null;
+    }
+
     public static int trackedTargets() { return TARGETS.size(); }
     public static int pendingCommands() { return MAILBOX.pendingCount(); }
 
