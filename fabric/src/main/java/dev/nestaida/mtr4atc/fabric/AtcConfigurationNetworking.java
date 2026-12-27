@@ -623,6 +623,7 @@ public final class AtcConfigurationNetworking {
             out.writeString(section.sectionId, 128);
             out.writeString(section.label == null ? "閉塞" : section.label, 48);
             out.writeBoolean(section.enabled);
+            out.writeVarInt(section.edges.size());
             int count = Math.min(remainingSectionEdges, section.edges.size());
             out.writeVarInt(count);
             for (int i = 0; i < count; i++) out.writeString(section.edges.get(i), 256);
