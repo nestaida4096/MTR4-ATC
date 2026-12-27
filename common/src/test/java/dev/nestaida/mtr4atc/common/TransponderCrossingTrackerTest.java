@@ -107,6 +107,20 @@ class TransponderCrossingTrackerTest {
         assertThrows(IllegalArgumentException.class, () -> tracker.expireStale(300, 0));
     }
 
+
+    @Test
+    void directionalVirtualTransponderAcceptsOnlyEntryDirection() {
+        var forwardTracker = new TransponderCrossingTracker();
+        var directional = new TransponderVolume("minecraft:overworld", "virtual-entry",
+                10, 0, 0, 11, 2, 2, new SignalValue(0), 1, 0, 0, true);
+        forwardTracker.update(vehicle(10, 9, 1, 1, true, 1), List.of(directional));
+        assertEquals(1, forwardTracker.update(vehicle(10, 12, 1, 1, true, 2), List.of(directional)).size());
+
+        var reverseTracker = new TransponderCrossingTracker();
+        reverseTracker.update(vehicle(11, 12, 1, 1, true, 1), List.of(directional));
+        assertTrue(reverseTracker.update(vehicle(11, 9, 1, 1, true, 2), List.of(directional)).isEmpty());
+    }
+
     @Test
     void rejectsInvalidVolumeBounds() {
         assertThrows(IllegalArgumentException.class, () -> new TransponderVolume(
