@@ -35,6 +35,7 @@ public abstract class VehicleMixin {
                 if (clamped.speedMetersPerMillisecond() != access.mtr4atc$getSpeed()) {
                     access.mtr4atc$setSpeed(clamped.speedMetersPerMillisecond());
                     access.mtr4atc$setRailProgress(clamped.railProgress());
+                    VehicleScriptRuntime.recordClampedTick();
                 }
             }
         }
