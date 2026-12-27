@@ -138,7 +138,8 @@ public final class RailGraphSectionManagementScreen extends UiEngineScreen {
             requireSingle();
             AtcClientNetworking.GraphSection section = snapshot.graphSections().stream()
                     .filter(value -> selected.contains(value.id())).findFirst().orElseThrow();
-            AtcClientNetworking.manageGraphSections(0, selectedIds(), !section.enabled(), -1, List.of(), "");
+            AtcClientNetworking.manageGraphSections(0, selectedIds(), !section.enabled(),
+                    snapshot.graphRevision(), List.of(), "");
             status("閉塞状態をサーバーで検証しています...");
         } catch (IllegalStateException exception) { status(exception.getMessage()); }
     }
