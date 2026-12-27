@@ -69,6 +69,10 @@ public final class VehicleScriptRuntime {
         }
     }
 
+    public static synchronized boolean hasProfile(String vehicleId) {
+        return SCRIPTS.containsKey(vehicleId);
+    }
+
     /** Execute on the owning TSC simulator thread. A known action without speedTarget clears the ATC cap. */
     public static boolean execute(Vehicle vehicle, String vehicleId, int signal) {
         VehicleSignalScript script;
