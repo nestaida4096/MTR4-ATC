@@ -362,10 +362,14 @@ public final class AtcConfigurationNetworking {
                 .orElseThrow(() -> new IOException("Selected graph section no longer exists."));
         switch (operation) {
             case 0 -> {
-                currentGraph(dimension, graphRevision);
+                RailGraphSnapshot graph = currentGraph(dimension, graphRevision);
                 if (VehicleSnapshotBridge.isGraphSectionBusy(dimension, id))
                     throw new IOException("Section is occupied, reserved, or waiting for fresh vehicle telemetry.");
                 if (!enabled) requireSectionMutable(dimension, id, sections, true);
+                // Rebuild boundary anchors from the current topology before activating a saved section.
+                // This rejects missing edges and refreshes directional virtual triggers after graph changes.
+                RailGraphSectionPlan refreshed = plan(graph, source.edges);
+                RailGraphSectionStore.save(refreshed, id);
                 RailGraphSectionStore.setEnabled(dimension, id, enabled);
             }
             case 1 -> {
