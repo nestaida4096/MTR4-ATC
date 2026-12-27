@@ -44,18 +44,18 @@ public final class ScriptPackTransferNetworking {
             try {
                 String packId = buf.readString(128);
                 byte[] manifestBytes = buf.readByteArray(MAX_MANIFEST_BYTES);
-                if (manifestBytes.length == 0) return;
+                if (manifestBytes.length == 0) throw new IllegalArgumentException("Empty manifest");
                 int count = buf.readVarInt();
-                if (count < 1 || count > MAX_SCRIPTS) return;
+                if (count < 1 || count > MAX_SCRIPTS) throw new IllegalArgumentException("Invalid script count");
                 Map<String, byte[]> payloads = new HashMap<>();
                 for (int i = 0; i < count; i++) {
                     String path = buf.readString(192);
                     byte[] content = buf.readByteArray(MAX_SCRIPT_BYTES);
-                    if (payloads.putIfAbsent(path, content) != null) return;
+                    if (payloads.putIfAbsent(path, content) != null) throw new IllegalArgumentException("Duplicate script path");
                 }
-                if (buf.isReadable()) return;
+                if (buf.isReadable()) throw new IllegalArgumentException("Trailing upload bytes");
                 ScriptPackSecurity.Manifest manifest = GSON.fromJson(new String(manifestBytes, StandardCharsets.UTF_8), ScriptPackSecurity.Manifest.class);
-                if (manifest == null || !packId.equals(manifest.packId())) return;
+                if (manifest == null || !packId.equals(manifest.packId())) throw new IllegalArgumentException("Manifest identity mismatch");
                 upload = new Upload(manifest, payloads);
             } catch (RuntimeException malformed) {
                 PENDING_UPLOADS.decrementAndGet();

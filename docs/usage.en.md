@@ -119,7 +119,7 @@ This JSON mapper is not a sandboxed JavaScript engine. Do not treat it as a faci
 
 ## Resource-pack script transfer
 
-On client join, the mod offers assets/mtr4_atc/scripts/manifest.json and the declared scripts from the same selected resource pack to the server. The server accepts only an operator-approved exact (resource-pack ID, canonical manifest SHA-256) pair and independently verifies file sizes, per-file SHA-256 values, and the exact declared payload set. A client-supplied pack ID alone is never trusted.
+On client join, the mod offers assets/mtr4_atc/scripts/manifest.json and the declared scripts from the same selected resource pack to the server. The server accepts only an operator-approved exact (Minecraft resource-pack display name, canonical manifest SHA-256) pair and independently verifies file sizes, per-file SHA-256 values, and the exact declared payload set. The display name is not a globally unique ID or authentication. The client also verifies that all files came from the same ResourcePack object; the content hash is the security identity.
 
 Operators can approve or revoke a manifest hash reported in the client log:
 

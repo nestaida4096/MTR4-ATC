@@ -2,7 +2,7 @@
 
 ## Trust model
 
-A resource-pack ID is a client-supplied label, not authentication. A script pack is accepted only when the server operator has approved the exact pair: resource-pack ID and SHA-256 of the canonical manifest. The canonical manifest includes API version, pack ID, version, sorted script paths, byte lengths, and each script SHA-256.
+A resource-pack ID is a client-supplied label, not authentication. A script pack is accepted only when the server operator has approved the exact pair: resource-pack display name (Minecraft's user-facing resource name) and SHA-256 of the canonical manifest. The canonical manifest includes API version, pack ID, version, sorted script paths, byte lengths, and each script SHA-256.
 
 The server independently verifies the manifest digest, each payload length and SHA-256, the exact declared file set, and all size/path limits. Changing a script changes its digest and therefore the approved manifest hash.
 
@@ -14,7 +14,7 @@ assets/mtr4_atc/scripts/main.js
 assets/mtr4_atc/scripts/vehicle-a.js
 ```
 
-The manifest contains apiVersion, version, and a scripts array. Each descriptor contains a path relative to assets/mtr4_atc/, a lowercase SHA-256, and exact byte length. Every script must resolve from the same resource-pack ID as the manifest.
+The manifest contains apiVersion, version, and a scripts array. Each descriptor contains a path relative to assets/mtr4_atc/, a lowercase SHA-256, and exact byte length. Every script must resolve from the same ResourcePack object as the manifest. The display name is a label, not a globally unique pack ID; the content hash is the security identity.
 
 ## Transfer and server acceptance
 
