@@ -91,10 +91,13 @@ public final class RailGraphSectionRuntime {
                     ROUTE_SIGNATURES.putIfAbsent(routeId, routeSignature);
                 }
                 double radius = 0.8;
+                double directionX = anchor.x - approach.x();
+                double directionY = anchor.y - approach.y();
+                double directionZ = anchor.z - approach.z();
                 virtualTransponders.add(new TransponderVolume(dimension, anchor.transponderId,
                         approach.x() - radius, approach.y() - radius, approach.z() - radius,
                         approach.x() + radius, approach.y() + radius, approach.z() + radius,
-                        new SignalValue(0)));
+                        new SignalValue(0), directionX, directionY, directionZ, true));
             }
         }
         return List.copyOf(virtualTransponders);
