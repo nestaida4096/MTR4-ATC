@@ -183,7 +183,37 @@ public final class RailGraphSectionRuntime {
     }
 
     public static List<GeneratedRoutePlanner.GeneratedRoute> generatedRoutes(String dimension) {
-        return GENERATED_ROUTES.getOrDefault(dimension, List.of());
+        List<GeneratedRoutePlanner.GeneratedRoute> cached = GENERATED_ROUTES.get(dimension);
+        if (cached != null) return cached;
+        RailGraphSnapshot graph = TscRailGraphBridge.snapshot(dimension).orElse(null);
+        if (graph == null) return List.of();
+        CachedStore store = loadStore(dimension);
+        CachedGeometry geometry = geometryFor(dimension, graph, store);
+        List<GeneratedRoutePlanner.SectionInput> inputs = new ArrayList<>();
+        for (RailGraphSectionStore.Section stored : store.sections) {
+            if (!stored.enabled || !dimension.equals(stored.dimension)) continue;
+            RailGraphSectionOccupancyTracker.SectionGeometry section = geometry.byId.get(stored.sectionId);
+            if (section == null || !section.available() || stored.entryAnchors == null) continue;
+            Set<RailEdgeId> edges = new HashSet<>();
+            for (String value : stored.edges) edges.add(RailEdgeId.parse(value));
+            List<GeneratedRoutePlanner.EntryInput> entries = new ArrayList<>();
+            for (RailGraphSectionStore.EntryAnchor anchor : stored.entryAnchors) {
+                if (anchor.approachEdge == null || anchor.approachEdge.isBlank()) continue;
+                RailNodeId node = new RailNodeId(anchor.x, anchor.y, anchor.z);
+                RailEdgeId approach = RailEdgeId.parse(anchor.approachEdge);
+                if (graph.nodes().contains(node) && graph.connectedEdges(node).contains(approach))
+                    entries.add(new GeneratedRoutePlanner.EntryInput(anchor.transponderId, node, approach));
+            }
+            inputs.add(new GeneratedRoutePlanner.SectionInput(stored.sectionId, true, edges, entries));
+        }
+        try {
+            List<GeneratedRoutePlanner.GeneratedRoute> generated = GeneratedRoutePlanner.generate(graph, inputs);
+            GENERATED_ROUTES.put(dimension, generated);
+            return generated;
+        } catch (IllegalArgumentException exception) {
+            Mtr4AtcFabric.LOGGER.warn("Cannot preview generated routes for {}: {}", dimension, exception.getMessage());
+            return List.of();
+        }
     }
 
     public static boolean isGeneratedRouteDisabled(String routeId) {

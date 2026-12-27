@@ -62,9 +62,10 @@ public final class GeneratedRoutePlanner {
             for (int j = i + 1; j < drafts.size(); j++) {
                 Draft right = drafts.get(j);
                 boolean sharedSection = right.sectionIds.stream().anyMatch(leftSections::contains);
+                boolean sharedApproach = left.entry.approachEdge().equals(right.entry.approachEdge());
                 boolean incompatibleBranch = left.entry.id().equals(right.entry.id())
                         && !left.transitions.equals(right.transitions);
-                if (sharedSection || incompatibleBranch) {
+                if (sharedSection || sharedApproach || incompatibleBranch) {
                     conflicts.computeIfAbsent(left.id, ignored -> new TreeSet<>()).add(right.id);
                     conflicts.computeIfAbsent(right.id, ignored -> new TreeSet<>()).add(left.id);
                 }

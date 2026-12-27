@@ -32,7 +32,7 @@ You normally do not need to place section markers or transponder blocks manually
 4. Select **Apply preview** only while the displayed preview still matches the current graph revision and rail selection. Panning, zooming or a graph revision change invalidates the preview and requires a new check. The server generates the internal section ID.
 5. A direction-filtered virtual transponder is generated on each external approach rail at the section boundary. Branches receive separate triggers for each approach rail; reverse-direction crossings are ignored.
 6. Open **Section management** to rename, enable/disable, duplicate, delete, merge, edit or split saved sections. Merge first opens a map preview of the merged rails and generated directional entries; confirm there before applying. Duplicates start disabled. The server revalidates connectivity and overlap for edits, splits, merges and activation.
-7. Open **Route management** to select virtual transponders and sections. The route preview overlays the protected section, look-ahead section and selected entry direction on the map.
+7. Routes are generated automatically from enabled block connectivity. Linear blocks are followed in travel order; every outgoing branch creates a separate alternative (two exits produce two routes, N exits produce N). Entry triggers, route IDs and conflicts are assigned by the server. **Route management** monitors generated paths, branch choices and conflicts, and allows operators to disable/enable or display a route on the map.
 
 Section edit/split/merge/delete is rejected while a section is occupied or reserved, or while a saved route references it. Edit or remove the referencing route first. A section with missing graph edges is unavailable and cannot be reserved.
 
@@ -67,22 +67,20 @@ To obtain the blocks:
 /give @s mtr4_atc:transponder
 ```
 
-## 6. Configure routes in the GUI
+## 6. Automatically generated route monitoring
 
-Route creation, editing and deletion are managed through the ATC screen. Normal operation does not require configuration commands or manual edits to `routes.json`.
+Operators do not assemble routes manually. When enabled block sections are saved, the server derives route candidates from TSC rail-node connectivity and section boundaries.
 
-1. Select **New**.
-2. Choose the required transponder from the **Transponder** selector.
-3. Select one or more sections in **Route sections**.
-4. Choose the **Protected section**. It must be included in the route.
-5. Optionally choose a **Look-ahead section** outside the route.
-6. Optionally check existing conflicting routes, then select **Save**.
+- Connected sections are followed in travel order and combined into directional route candidates.
+- Each outgoing branch is expanded into a separate alternative. A two-way branch produces two routes; an N-way branch produces N routes. Further downstream branches are expanded as well.
+- Route IDs are deterministic from dimension and topology. Operators never type internal IDs.
+- Direction-specific virtual entry transponders are assigned automatically. Each alternative from a shared approach receives its own trigger ID.
+- Routes sharing protected sections or physical approach resources are automatically marked as conflicting.
+- Missing, stale or inconsistent graph data never produces guessed active routes; generation fails closed.
 
-The server generates the internal route ID and preserves it when the route is edited. Operators do not enter route IDs, section IDs, transponder IDs, coordinates, CSV lists or raw signal integers.
+The **Route management** screen is a monitor for generated routes. It shows meaningful block labels, travel order, route readiness and conflict counts. Selecting a route highlights its path, entry trigger and conflicting sections on the map. Operators can enable or disable a route while it is not reserved. Raw route topology is not manually authored.
 
-Default aspect values are STOP=`0`, CAUTION=`1`, and PROCEED=`2`. On save, the server checks operator permission, virtual transponder availability, graph-section availability, protected/look-ahead membership, duplicate transponder bindings and conflicting route references. A route that currently holds a reservation cannot be edited or deleted; wait until its reservation is released.
-
-Select an existing route from the top selector to edit it. **Duplicate** creates a draft copy; choose a different transponder before saving it. **Preview** opens the map with the selected sections, protected/look-ahead sections and entry direction highlighted, and **Enable/Disable** changes its operating state. The list distinguishes ready, waiting for unavailable graph data, and disabled routes. **Section management** provides rename, enable/disable, duplicate, edit, split, merge and delete. A duplicate starts disabled and can be enabled only after its edge set is edited to avoid overlap. Section edits, splits, merges and deletion are rejected while the section is occupied/reserved or referenced by a saved route. **Preview** opens the map with the selected route, protected/look-ahead sections and conflicting route sections highlighted, plus the selected direction-filtered entry transponder. A route with an active reservation cannot be edited, disabled or deleted. Only available graph sections and virtual transponders in the active dimension are shown.
+To change a route, edit the block sections on the map. Route candidates and conflict groups are recomputed when topology changes. If a change affects a route that still holds a reservation, its affected section remains unavailable until the reservation is released.
 
 ## 7. Vehicle signal profiles
 

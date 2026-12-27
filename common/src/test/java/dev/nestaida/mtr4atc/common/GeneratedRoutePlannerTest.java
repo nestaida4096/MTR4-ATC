@@ -75,7 +75,13 @@ class GeneratedRoutePlannerTest {
     @Test void disconnectedSectionIsNotInventedAsNeighbor() {
         RailNodeId x = new RailNodeId(100, 64, 0), y = new RailNodeId(110, 64, 0);
         RailEdgeId xy = RailEdgeId.of(x, y);
-        var routes = GeneratedRoutePlanner.generate(graph(), List.of(
+        RailGraphSnapshot withIsland = new RailGraphSnapshot("minecraft:overworld", 4, List.of(
+                new RailGraphEdge(entryEdge, approach, a, false, false, true),
+                new RailGraphEdge(ab, a, b, false, false, true),
+                new RailGraphEdge(bc, b, c, false, false, true),
+                new RailGraphEdge(bd, b, d, false, false, true),
+                new RailGraphEdge(xy, x, y, false, false, true)));
+        var routes = GeneratedRoutePlanner.generate(withIsland, List.of(
                 section("A", ab, List.of(new GeneratedRoutePlanner.EntryInput("entry", a, entryEdge))),
                 section("island", xy, List.of())));
         assertEquals(1, routes.size());
