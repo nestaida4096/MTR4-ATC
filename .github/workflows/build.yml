@@ -26,8 +26,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.8'
-      - name: Test shared ATC domain
+      - name: Test shared ATC domain and script-pack security
         run: gradle :common:test
+      - name: Compile isolated GraalVM sandbox PoC
+        run: gradle :sandbox-poc:compileTestJava
+      - name: Run sandbox PoC tests when explicitly enabled on Oracle GraalVM
+        run: gradle :sandbox-poc:test
       - name: Verify active transponder path never requests or force-loads chunks
         shell: bash
         run: |

@@ -15,6 +15,8 @@ public final class Mtr4AtcClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         VehicleSignalStateApi.registerReceiver();
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) ->
+                client.execute(() -> ScriptPackClientTransfer.offer(client)));
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
             if (!world.isClient) return ActionResult.PASS;
             ItemStack stack = player.getStackInHand(hand);

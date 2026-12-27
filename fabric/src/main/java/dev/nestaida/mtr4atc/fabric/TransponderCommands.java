@@ -23,6 +23,7 @@ public final class TransponderCommands {
                 .requires(source -> source.hasPermissionLevel(2));
         root.then(CommandManager.literal("reload").executes(context -> {
             VehicleScriptRuntime.load();
+            ScriptPackTransferNetworking.reloadApprovals();
             context.getSource().sendFeedback(
                     () -> Text.literal("MTR4-ATC server-side vehicle profiles reloaded"), false);
             return 1;
@@ -40,6 +41,27 @@ public final class TransponderCommands {
                                 IntegerArgumentType.getInteger(context, "z")),
                         StringArgumentType.getString(context, "mode"),
                         StringArgumentType.getString(context, "settings")))))))));
+        root.then(CommandManager.literal("scriptpack")
+                .then(CommandManager.literal("approve")
+                        .then(CommandManager.argument("packId", StringArgumentType.string())
+                        .then(CommandManager.argument("manifestSha256", StringArgumentType.word())
+                        .executes(context -> {
+                            boolean added = ScriptPackTransferNetworking.approve(
+                                    StringArgumentType.getString(context, "packId"),
+                                    StringArgumentType.getString(context, "manifestSha256"));
+                            context.getSource().sendFeedback(() -> Text.literal(added ? "Script pack approval added" : "Script pack already approved"), false);
+                            return 1;
+                        }))))
+                .then(CommandManager.literal("revoke")
+                        .then(CommandManager.argument("packId", StringArgumentType.string())
+                        .then(CommandManager.argument("manifestSha256", StringArgumentType.word())
+                        .executes(context -> {
+                            boolean removed = ScriptPackTransferNetworking.revoke(
+                                    StringArgumentType.getString(context, "packId"),
+                                    StringArgumentType.getString(context, "manifestSha256"));
+                            context.getSource().sendFeedback(() -> Text.literal(removed ? "Script pack approval revoked" : "Approval not found"), false);
+                            return removed ? 1 : 0;
+                        })))));
         dispatcher.register(root);
     }
 
