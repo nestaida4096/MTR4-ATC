@@ -174,7 +174,7 @@ public final class AtcClientNetworking {
         } else {
             graphStatus = buf.readString(512);
         }
-        int graphSectionCount = bounded(buf.readVarInt(), 0, 256);
+        int graphSectionCount = bounded(buf.readVarInt(), 0, 512);
         List<GraphSection> graphSections = new ArrayList<>();
         int remainingEdges = 8192;
         for (int i = 0; i < graphSectionCount; i++) {
