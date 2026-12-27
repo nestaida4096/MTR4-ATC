@@ -13,6 +13,15 @@ class AtcSpeedLimitTest {
     }
 
     @Test
+    void capsMtrTargetWithoutOverridingEmergencyBraking() {
+        assertEquals(0.006944444444444444,
+                AtcSpeedLimit.clampSpeedTarget(0.02, AtcSpeedLimit.kmhToMetersPerMillisecond(25.0)), 1.0E-15);
+        assertEquals(0.004,
+                AtcSpeedLimit.clampSpeedTarget(0.004, 0.006944444444444444), 1.0E-15);
+        assertEquals(-1.0, AtcSpeedLimit.clampSpeedTarget(-1.0, 0.006944444444444444));
+    }
+
+    @Test
     void clampsSpeedAndCompensatesExcessDistance() {
         AtcSpeedLimit.Result result = AtcSpeedLimit.clamp(0.02, 100.0, 50L, 0.01);
         assertEquals(0.01, result.speedMetersPerMillisecond(), 1.0E-12);
