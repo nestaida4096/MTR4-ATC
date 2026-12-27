@@ -107,6 +107,8 @@ public final class RailGraphMapScreen extends UiEngineScreen {
                     drawSegment(context, screenX(a.x()), screenY(a.z()),
                             screenX(b.x()), screenY(b.z()), color);
                 }
+                drawNode(context, edge.firstX(), edge.firstZ(), edge.firstDegree());
+                drawNode(context, edge.secondX(), edge.secondZ(), edge.secondDegree());
             }
         }
         context.fill(8, 5, 76, 28, 0xFF34495E);
@@ -131,6 +133,12 @@ public final class RailGraphMapScreen extends UiEngineScreen {
                 int px = (int) x, py = (int) y;
                 context.fill(px - 4, py - 1, px + 5, py + 2, 0xFFFFE66D);
                 context.fill(px - 1, py - 4, px + 2, py + 5, 0xFFFFE66D);
+                if (transponder.directional()) {
+                    double magnitude = Math.max(1.0E-9, Math.hypot(transponder.directionX(), transponder.directionZ()));
+                    double dx = transponder.directionX() / magnitude * Math.min(18, Math.max(7, scale * 3));
+                    double dz = transponder.directionZ() / magnitude * Math.min(18, Math.max(7, scale * 3));
+                    drawSegment(context, x, y, x + dx, y + dz, 0xFFFFE66D);
+                }
             }
         }
         context.drawText(textRenderer, status, 12, height - 25, 0xFFE6EDF3, true);
@@ -141,6 +149,15 @@ public final class RailGraphMapScreen extends UiEngineScreen {
             context.drawText(textRenderer, "表示上限です。地図を移動して別の範囲を取得してください。",
                     12, 38, 0xFFFFD27A, true);
         }
+    }
+
+    private void drawNode(DrawContext context, double worldX, double worldZ, int degree) {
+        double x = screenX(worldX), y = screenY(worldZ);
+        if (x < 8 || x >= width - 8 || y < 34 || y >= height - 34) return;
+        int px = (int) Math.round(x), py = (int) Math.round(y);
+        int color = degree >= 3 ? 0xFFFF7777 : degree == 1 ? 0xFFE7D27C : 0xFF91A4B2;
+        int radius = degree >= 3 ? 3 : 2;
+        context.fill(px - radius, py - radius, px + radius + 1, py + radius + 1, color);
     }
 
     private void drawSegment(DrawContext context, double x1, double y1, double x2, double y2, int color) {
