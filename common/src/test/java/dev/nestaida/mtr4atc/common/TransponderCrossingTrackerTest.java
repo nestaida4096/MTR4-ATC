@@ -122,35 +122,6 @@ class TransponderCrossingTrackerTest {
     }
 
     @Test
-    void dynamicTerminalSelectsValueFromAuthoritativeMtrDistance() {
-        var tracker = new TransponderCrossingTracker();
-        var profile = new DynamicSignalProfile(List.of(
-                new DistanceSignalBand(50, 7), new DistanceSignalBand(100, 8)), 9, -1);
-        var dynamic = new TransponderVolume("minecraft:overworld", "dynamic-A",
-                10, 0, 0, 11, 2, 2, new SignalValue(0), 0, 0, 0,
-                false, TransponderMode.DYNAMIC, profile);
-        tracker.update(vehicle(5, 9, 1, 1, true, 1), List.of(dynamic));
-        var passing = new VehicleSnapshot("minecraft:overworld", 5, true, false, true,
-                12, 1, 1, List.of("mtr:shared-car"), 2, List.of(), 42);
-        var events = tracker.update(passing, List.of(dynamic));
-        assertEquals(1, events.size());
-        assertEquals(7, events.get(0).output().value());
-    }
-
-    @Test
-    void dynamicTerminalFailsClosedWhenMtrObservationIsUnavailable() {
-        var tracker = new TransponderCrossingTracker();
-        var profile = new DynamicSignalProfile(List.of(new DistanceSignalBand(50, 7)), 9, -1);
-        var dynamic = new TransponderVolume("minecraft:overworld", "dynamic-B",
-                10, 0, 0, 11, 2, 2, new SignalValue(0), 0, 0, 0,
-                false, TransponderMode.DYNAMIC, profile);
-        tracker.update(vehicle(6, 9, 1, 1, true, 1), List.of(dynamic));
-        var events = tracker.update(vehicle(6, 12, 1, 1, true, 2), List.of(dynamic));
-        assertEquals(1, events.size());
-        assertEquals(-1, events.get(0).output().value());
-    }
-
-    @Test
     void rejectsInvalidVolumeBounds() {
         assertThrows(IllegalArgumentException.class, () -> new TransponderVolume(
                 "minecraft:overworld", "bad", 1, 1, 1, 1, 2, 2, new SignalValue(1)));

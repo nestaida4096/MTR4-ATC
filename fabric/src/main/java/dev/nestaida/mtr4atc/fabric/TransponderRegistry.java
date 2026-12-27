@@ -68,18 +68,6 @@ public final class TransponderRegistry {
         return List.copyOf(result);
     }
 
-    /** Maximum configured dynamic observation horizon for this dimension, or zero when unused. */
-    public static double maximumDynamicDistanceMeters(String dimension) {
-        double maximum = 0;
-        for (TransponderVolume volume : volumes(dimension)) {
-            if (volume.mode() == dev.nestaida.mtr4atc.common.TransponderMode.DYNAMIC) {
-                var bands = volume.dynamicProfile().bands();
-                maximum = Math.max(maximum, bands.get(bands.size() - 1).maximumDistanceMeters());
-            }
-        }
-        return maximum;
-    }
-
     public static void clear() { LOADED.clear(); }
 
     private static TransponderVolume volume(String dimension, TransponderBlockEntity entity) {

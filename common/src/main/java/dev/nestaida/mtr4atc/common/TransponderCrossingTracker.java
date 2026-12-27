@@ -64,12 +64,10 @@ public final class TransponderCrossingTracker {
             double directionY = current.y() - previous.y();
             double directionZ = current.z() - previous.z();
             if (!wasInside && intersects && volume.acceptsDirection(directionX, directionY, directionZ)) {
-                SignalValue output = volume.mode() == TransponderMode.STATIC
-                        ? volume.output()
-                        : new SignalValue(volume.dynamicProfile().select(snapshot.nearestObstacleDistanceMeters()));
                 events.add(new TransponderCrossing(
-                        snapshot.dimension(), snapshot.consistId(), transponderId, output,
-                        directionX, directionY, directionZ));
+                        snapshot.dimension(), snapshot.consistId(), transponderId, volume.outputWhenObservationUnavailable(),
+                        current.x() - previous.x(), current.y() - previous.y(), current.z() - previous.z()
+                ));
             }
 
             if (isInside) inside.add(transponderId);

@@ -69,7 +69,7 @@ public final class VehicleSnapshotBridge {
                 }));
 
         double horizon = TransponderRegistry.maximumDynamicDistanceMeters(simulator.dimension);
-        double nearestObstacleDistance = horizon > 0
+        double nearestObstacleDistance = onRoute && horizon > 0
                 ? TscOccupancyDistance.nearestOccupiedDistanceMeters(
                         vehicle, vehiclePositions, ((VehicleSchemaAccessor) vehicle).mtr4atc$getRailProgress(), horizon)
                 : Double.NaN;
