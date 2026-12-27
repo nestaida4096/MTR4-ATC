@@ -47,6 +47,9 @@ public final class AtcConfigurationNetworking {
             boolean sectionEnabled = false;
             long graphRevision = -1;
             double pageCenterX = player.getX(), pageCenterZ = player.getZ(), pageRadius = 4096;
+            if (action == 9) {
+                // Fit-to-network overview; the client receives a bounded sample of the full graph.
+            }
             if (action == 6) {
                 pageCenterX = buf.readDouble();
                 pageCenterZ = buf.readDouble();
@@ -519,6 +522,11 @@ public final class AtcConfigurationNetworking {
 
     private static void sendSnapshot(ServerPlayerEntity player, String status,
                                      double pageCenterX, double pageCenterZ, double pageRadius) {
+        sendSnapshot(player, status, pageCenterX, pageCenterZ, pageRadius, false);
+    }
+
+    private static void sendSnapshot(ServerPlayerEntity player, String status,
+                                     double pageCenterX, double pageCenterZ, double pageRadius, boolean overview) {
         String dimension = player.getServerWorld().getRegistryKey().getValue().toString();
         Map<String, BlockPos> sectionPositions = new java.util.LinkedHashMap<>();
         Map<String, Vec3> graphSectionPositions =
@@ -602,13 +610,33 @@ public final class AtcConfigurationNetworking {
         if (graphOptional.isPresent()) {
             RailGraphSnapshot graph = graphOptional.get();
             out.writeLong(graph.revision());
-            List<RailGraphEdge> visibleEdges = graph.edges().stream()
-                    .filter(edge -> horizontalDistanceSquared(edge, pageCenterX, pageCenterZ) <= pageRadius * pageRadius)
-                    .sorted(java.util.Comparator.comparing(edge -> edge.id().value()))
-                    .limit(4097).toList();
-            boolean truncated = visibleEdges.size() > 4096;
-            if (truncated) visibleEdges = visibleEdges.subList(0, 4096);
+            List<RailGraphEdge> visibleEdges;
+            boolean truncated;
+            if (overview) {
+                List<RailGraphEdge> allEdges = graph.edges();
+                int stride = Math.max(1, (int) Math.ceil((double) allEdges.size() / 4096));
+                List<RailGraphEdge> sample = new ArrayList<>();
+                for (int i = 0; i < allEdges.size() && sample.size() < 4096; i += stride) sample.add(allEdges.get(i));
+                visibleEdges = List.copyOf(sample);
+                truncated = allEdges.size() > 4096;
+            } else {
+                visibleEdges = graph.edges().stream()
+                        .filter(edge -> horizontalDistanceSquared(edge, pageCenterX, pageCenterZ) <= pageRadius * pageRadius)
+                        .sorted(java.util.Comparator.comparing(edge -> edge.id().value()))
+                        .limit(4097).toList();
+                truncated = visibleEdges.size() > 4096;
+                if (truncated) visibleEdges = visibleEdges.subList(0, 4096);
+            }
             out.writeBoolean(truncated);
+            out.writeBoolean(overview);
+            double minX = graph.nodes().stream().mapToLong(RailNodeId::x).min().orElse(0);
+            double maxX = graph.nodes().stream().mapToLong(RailNodeId::x).max().orElse(0);
+            double minZ = graph.nodes().stream().mapToLong(RailNodeId::z).min().orElse(0);
+            double maxZ = graph.nodes().stream().mapToLong(RailNodeId::z).max().orElse(0);
+            out.writeDouble(minX);
+            out.writeDouble(maxX);
+            out.writeDouble(minZ);
+            out.writeDouble(maxZ);
             out.writeVarInt(visibleEdges.size());
             for (RailGraphEdge edge : visibleEdges) {
                 out.writeString(edge.id().value(), 256);
