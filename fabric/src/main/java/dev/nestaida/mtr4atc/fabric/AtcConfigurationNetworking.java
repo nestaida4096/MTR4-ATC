@@ -520,7 +520,7 @@ public final class AtcConfigurationNetworking {
             transponderEntries.putIfAbsent(transponder.transponderId(), new TransponderEntry(
                     transponder.transponderId(),
                     new BlockPos((int) transponder.minX(), (int) transponder.minY(), (int) transponder.minZ()),
-                    transponder.output().value(), false));
+                    transponder.output().value(), false, false, Vec3.ZERO));
         }
 
         List<RouteConfigStore.RouteConfig> routes;
@@ -548,6 +548,10 @@ public final class AtcConfigurationNetworking {
             out.writeBlockPos(transponder.pos());
             out.writeInt(transponder.fallback());
             out.writeBoolean(transponder.virtual());
+            out.writeBoolean(transponder.directional());
+            out.writeDouble(transponder.directionX());
+            out.writeDouble(transponder.directionY());
+            out.writeDouble(transponder.directionZ());
         }
         out.writeVarInt(routes.size());
         for (RouteConfigStore.RouteConfig route : routes) {
@@ -602,6 +606,12 @@ public final class AtcConfigurationNetworking {
                     out.writeDouble(point.z());
                 }
                 out.writeString(sectionOwnerByEdge.getOrDefault(edge.id().value(), ""), 128);
+                out.writeDouble(edge.first().x() + 0.5);
+                out.writeDouble(edge.first().z() + 0.5);
+                out.writeVarInt(graph.nodeDegree(edge.first()));
+                out.writeDouble(edge.second().x() + 0.5);
+                out.writeDouble(edge.second().z() + 0.5);
+                out.writeVarInt(graph.nodeDegree(edge.second()));
             }
         } else {
             out.writeString(TscRailGraphBridge.status(dimension), 512);
@@ -636,7 +646,12 @@ public final class AtcConfigurationNetworking {
         return best;
     }
 
-    private record TransponderEntry(String id, BlockPos pos, int fallback, boolean virtual) {}
+    private record TransponderEntry(String id, BlockPos pos, int fallback, boolean virtual,
+                                    boolean directional, Vec3 direction) {
+        double directionX() { return direction.x(); }
+        double directionY() { return direction.y(); }
+        double directionZ() { return direction.z(); }
+    }
 
     private static String safeMessage(Exception exception) {
         String message = exception.getMessage();
