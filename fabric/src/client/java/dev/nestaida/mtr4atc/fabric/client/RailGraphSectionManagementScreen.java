@@ -105,7 +105,14 @@ public final class RailGraphSectionManagementScreen extends UiEngineScreen {
             check.checked(selected.contains(id));
             check.tooltip("保存済みレール閉塞");
             check.onClick(() -> {
-                if (check.checked()) selected.add(id); else selected.remove(id);
+                if (check.checked()) {
+                    selected.add(id);
+                    if (selected.size() == 1) {
+                        labelDraft = section.label();
+                        UiNode name = component("section-name");
+                        if (name != null) name.setText(labelDraft);
+                    }
+                } else selected.remove(id);
             });
             list.add(check);
             index++;
