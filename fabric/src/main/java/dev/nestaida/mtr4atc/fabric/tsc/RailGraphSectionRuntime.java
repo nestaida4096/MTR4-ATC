@@ -196,11 +196,14 @@ public final class RailGraphSectionRuntime {
                                                RailGraphSectionStore.EntryAnchor entry,
                                                Map<RailEdgeId, String> sectionByEdge) {
         if (current.entryAnchors == null) return null;
-        List<RailGraphSectionStore.EntryAnchor> exits = current.entryAnchors.stream()
-                .filter(anchor -> anchor.x != entry.x || anchor.y != entry.y || anchor.z != entry.z)
-                .toList();
-        if (exits.size() != 1) return null;
-        RailNodeId exitNode = new RailNodeId(exits.get(0).x, exits.get(0).y, exits.get(0).z);
+        Map<String, RailNodeId> uniqueExitNodes = new TreeMap<>();
+        for (RailGraphSectionStore.EntryAnchor anchor : current.entryAnchors) {
+            if (anchor.x == entry.x && anchor.y == entry.y && anchor.z == entry.z) continue;
+            RailNodeId node = new RailNodeId(anchor.x, anchor.y, anchor.z);
+            uniqueExitNodes.put(node.value(), node);
+        }
+        if (uniqueExitNodes.size() != 1) return null;
+        RailNodeId exitNode = uniqueExitNodes.values().iterator().next();
         Set<String> nextIds = new HashSet<>();
         for (RailEdgeId edge : graph.connectedEdges(exitNode)) {
             String owner = sectionByEdge.get(edge);
