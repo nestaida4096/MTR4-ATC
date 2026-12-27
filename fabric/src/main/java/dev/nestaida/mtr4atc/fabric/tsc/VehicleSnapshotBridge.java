@@ -51,8 +51,7 @@ public final class VehicleSnapshotBridge {
         boolean onRoute = vehicle.getIsOnRoute();
         var head = onRoute ? vehicle.getHeadPosition() : null;
         if (onRoute && head == null) return;
-        if (onRoute) VehicleCommandDispatcher.register(vehicle, simulator);
-        else {
+        if (!onRoute) {
             VehicleCommandDispatcher.unregister(simulator.dimension, vehicle.getId());
             CROSSINGS.forgetVehicle(simulator.dimension, vehicle.getId());
         }
@@ -77,6 +76,7 @@ public final class VehicleSnapshotBridge {
                 simulator.dimension, vehicle.getId(), onRoute, vehicle.getReversed(), vehicle.isMoving(),
                 head == null ? 0 : head.x(), head == null ? 0 : head.y(), head == null ? 0 : head.z(),
                 cars, System.nanoTime(), footprint, nearestObstacleDistance);
+        if (onRoute) VehicleCommandDispatcher.register(vehicle, simulator, snapshot);
         HANDOFF.offer(snapshot);
         if (!SERVER_EVENTS.offer(snapshot)) {
             droppedServerEvents.increment();
