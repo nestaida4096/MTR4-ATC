@@ -560,6 +560,17 @@ public final class AtcConfigurationNetworking {
             out.writeVarInt(route.conflicts.size());
             route.conflicts.forEach(id -> out.writeString(id, 128));
         }
+        java.util.Map<String, String> sectionOwnerByEdge = new java.util.HashMap<>();
+        List<RailGraphSectionStore.Section> graphSections;
+        try {
+            graphSections = RailGraphSectionStore.list(dimension);
+            for (RailGraphSectionStore.Section section : graphSections) {
+                if (section.enabled) for (String edge : section.edges) sectionOwnerByEdge.putIfAbsent(edge, section.sectionId);
+            }
+        } catch (IOException exception) {
+            graphSections = List.of();
+            status = "Graph section store unavailable: " + safeMessage(exception);
+        }
         java.util.Optional<RailGraphSnapshot> graphOptional = TscRailGraphBridge.snapshot(dimension);
         out.writeBoolean(graphOptional.isPresent());
         if (graphOptional.isPresent()) {
@@ -583,9 +594,22 @@ public final class AtcConfigurationNetworking {
                     out.writeDouble(point.x());
                     out.writeDouble(point.z());
                 }
+                out.writeString(sectionOwnerByEdge.getOrDefault(edge.id().value(), ""), 128);
             }
         } else {
             out.writeString(TscRailGraphBridge.status(dimension), 512);
+        }
+        List<RailGraphSectionStore.Section> sentGraphSections = graphSections.stream().limit(256).toList();
+        int remainingSectionEdges = 8192;
+        out.writeVarInt(sentGraphSections.size());
+        for (RailGraphSectionStore.Section section : sentGraphSections) {
+            out.writeString(section.sectionId, 128);
+            out.writeString(section.label == null ? "閉塞" : section.label, 48);
+            out.writeBoolean(section.enabled);
+            int count = Math.min(remainingSectionEdges, section.edges.size());
+            out.writeVarInt(count);
+            for (int i = 0; i < count; i++) out.writeString(section.edges.get(i), 256);
+            remainingSectionEdges -= count;
         }
         ServerPlayNetworking.send(player, RESPONSE, out);
     }
