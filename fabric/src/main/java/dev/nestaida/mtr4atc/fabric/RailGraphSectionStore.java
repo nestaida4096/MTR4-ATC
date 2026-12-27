@@ -31,14 +31,24 @@ public final class RailGraphSectionStore {
         if (data == null || data.apiVersion != 1 || data.sections == null || data.sections.size() > MAX_SECTIONS)
             throw new IOException("Invalid rail graph section store");
         Set<String> ids = new HashSet<>();
+        Map<String, String> enabledEdgeOwners = new HashMap<>();
         for (Section section : data.sections) {
             if (section == null || blank(section.dimension) || blank(section.sectionId)
                     || section.edges == null || section.edges.isEmpty() || section.edges.size() > MAX_EDGES_PER_SECTION
                     || section.entryAnchors == null || section.entryAnchors.size() > 128
+                    || section.label == null || section.label.length() > 48
                     || !ids.add(section.dimension + "#" + section.sectionId))
                 throw new IOException("Invalid or duplicate graph section");
             if (section.edges.stream().anyMatch(RailGraphSectionStore::blank))
                 throw new IOException("Graph section contains a blank edge identity");
+            if (section.enabled) {
+                for (String edge : section.edges) {
+                    String owner = enabledEdgeOwners.putIfAbsent(section.dimension + "#" + edge, section.sectionId);
+                    if (owner != null)
+                        throw new IOException("Enabled graph sections overlap on rail " + edge
+                                + " (" + owner + " and " + section.sectionId + ")");
+                }
+            }
         }
         return List.copyOf(data.sections);
     }
