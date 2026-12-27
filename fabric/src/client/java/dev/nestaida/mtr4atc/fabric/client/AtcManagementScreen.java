@@ -375,10 +375,11 @@ public final class AtcManagementScreen extends UiEngineScreen {
             return;
         }
         String protectedId = protectedIndex >= 0 && protectedIndex < protectedIds.size()
-                ? protectedIds.get(protectedIndex) : "未選択";
+                ? sectionLabel(protectedIds.get(protectedIndex)) : "未選択";
         String nextId = nextIndex > 0 && nextIndex <= nextIds.size()
-                ? nextIds.get(nextIndex - 1) : "なし";
-        String label = selectedSections.size() + "閉塞 / 保護 " + protectedId + " / 前方 " + nextId;
+                ? sectionLabel(nextIds.get(nextIndex - 1)) : "なし";
+        String label = selectedSections.size() + "閉塞 / 保護 " + protectedId + " / 前方 " + nextId
+                + " / 地上子 " + (transponderIndex + 1);
         component("status").setText("地図上で進路・地上子・進行方向をプレビューします。");
         MinecraftClient.getInstance().setScreen(new RailGraphMapScreen(
                 java.util.Set.copyOf(selectedSections), transponderIds.get(transponderIndex), label));
