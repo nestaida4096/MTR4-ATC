@@ -27,7 +27,7 @@ Artifacts are uploaded only after a successful build and expire after 30 days. U
 You normally do not need to place section markers or transponder blocks manually.
 
 1. Press `O` in the world to open the TSC rail graph map.
-2. Click connected rails to select one section. Right-drag pans; the wheel zooms. End nodes, branch nodes and existing section boundaries are shown.
+2. Click connected rails to select one section. Right-drag pans; the wheel or touchpad scroll gesture zooms. **Fit to network** uses the full graph bounds. Large networks show a bounded overview sample; zooming or panning fetches detailed pages. End nodes, branch nodes and existing section boundaries are shown.
 3. Select **Preview** to validate connectivity and inspect generated entry triggers and their directions before applying.
 4. Select **Save new section**. The server generates the internal section ID.
 5. A direction-filtered virtual transponder is generated on each external approach rail at the section boundary. Branches receive separate triggers for each approach rail; reverse-direction crossings are ignored.
