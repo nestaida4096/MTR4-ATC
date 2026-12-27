@@ -12,5 +12,10 @@ public record RailGraphSectionPlan(String sectionId, String dimension, long grap
         entryAnchors = List.copyOf(entryAnchors);
         warnings = List.copyOf(warnings);
     }
-    public record EntryAnchor(String transponderId, RailNodeId node, int externalConnections) {}
+    public record EntryAnchor(String transponderId, RailNodeId node, int externalConnections,
+                              RailEdgeId approachEdge) {
+        public EntryAnchor(String transponderId, RailNodeId node, int externalConnections) {
+            this(transponderId, node, externalConnections, null);
+        }
+    }
 }
