@@ -167,6 +167,33 @@ public final class RailGraphSectionRuntime {
         return Map.copyOf(positions);
     }
 
+    public static Map<String, Vec3> virtualTransponderDirections(String dimension) {
+        RailGraphSnapshot graph = TscRailGraphBridge.snapshot(dimension).orElse(null);
+        if (graph == null) return Map.of();
+        CachedStore store = loadStore(dimension);
+        CachedGeometry geometry = geometryFor(dimension, graph, store);
+        Map<String, Vec3> directions = new HashMap<>();
+        for (RailGraphSectionStore.Section section : store.sections) {
+            if (!section.enabled || section.entryAnchors == null) continue;
+            RailGraphSectionOccupancyTracker.SectionGeometry sectionGeometry = geometry.byId.get(section.sectionId);
+            if (sectionGeometry == null || !sectionGeometry.available()) continue;
+            Set<RailEdgeId> selected = new HashSet<>();
+            for (String value : section.edges) {
+                try { selected.add(RailEdgeId.parse(value)); }
+                catch (IllegalArgumentException ignored) { }
+            }
+            for (RailGraphSectionStore.EntryAnchor anchor : section.entryAnchors) {
+                if (anchor.externalConnections != 1) continue;
+                RailNodeId node = new RailNodeId(anchor.x, anchor.y, anchor.z);
+                Vec3 approach = externalApproachPoint(graph, selected, node);
+                if (approach == null) continue;
+                directions.put(anchor.transponderId, new Vec3(anchor.x - approach.x(),
+                        anchor.y - approach.y(), anchor.z - approach.z()));
+            }
+        }
+        return Map.copyOf(directions);
+    }
+
     private static BlockSectionId nextSection(RailGraphSnapshot graph, RailGraphSectionStore.Section current,
                                                RailGraphSectionStore.EntryAnchor entry,
                                                Map<RailEdgeId, String> sectionByEdge) {
