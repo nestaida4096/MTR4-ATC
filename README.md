@@ -10,6 +10,12 @@ A server-authoritative ATC / transponder addon for the Minecraft Transit Railway
 
 For installation, track-section and transponder setup, route configuration, vehicle signal profiles, troubleshooting, and downloadable build artifacts, see the guide for your language.
 
+## Current operator workflow
+
+The normal configuration path is graph-first: press `O` to open the TSC rail map, select connected rail edges, preview the generated direction-filtered virtual entry transponders, and save a section. The map and section manager support rename, enable/disable, duplicate, edit, split, merge and delete. Route configuration and pre-apply route previews use the same graph sections and virtual transponders. Legacy physical marker blocks remain only for compatibility and migration.
+
+The graph adapter reads TSC's in-memory rail collection and sampled RailMath geometry. Map browsing, graph editing, occupancy evaluation and virtual transponder handling do not request or force-load Minecraft chunks. Missing graph geometry and stale vehicle telemetry fail closed.
+
 ## Repository policy
 
 - The only development branch is main.
