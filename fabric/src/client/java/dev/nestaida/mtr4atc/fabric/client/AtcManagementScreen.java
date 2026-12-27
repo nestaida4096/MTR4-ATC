@@ -27,6 +27,12 @@ public final class AtcManagementScreen extends UiEngineScreen {
     private final List<String> conflictIds = new ArrayList<>();
     private String editingRouteId = "";
     private boolean pendingNewSave;
+    private boolean previewDraftPending;
+    private final List<String> previewDraftSections = new ArrayList<>();
+    private final List<String> previewDraftConflicts = new ArrayList<>();
+    private String previewDraftTransponder = "";
+    private String previewDraftProtected = "";
+    private String previewDraftNext = "";
 
     public AtcManagementScreen() {
         super(Text.translatable("screen.mtr4_atc.management"));
@@ -100,6 +106,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
         AtcClientNetworking.listen(this::onSnapshot);
         AtcClientNetworking.refresh();
         rebuildOptions();
+        if (previewDraftPending) restorePreviewDraft();
     }
 
     @Override
@@ -119,7 +126,8 @@ public final class AtcManagementScreen extends UiEngineScreen {
         UiNode status = component("status");
         if (status != null) status.setText(value.graphAvailable() ? value.status() : value.graphStatus());
         rebuildOptions();
-        if (!editingRouteId.isEmpty()) selectRouteById(editingRouteId);
+        if (previewDraftPending) restorePreviewDraft();
+        else if (!editingRouteId.isEmpty()) selectRouteById(editingRouteId);
         relayout();
     }
 
@@ -228,6 +236,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
     }
 
     private void loadSelectedRoute() {
+        previewDraftPending = false;
         UiNode select = component("route-select");
         int index = select.selectedIndex();
         if (index < 0 || index >= snapshot.routes().size()) return;
@@ -262,6 +271,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
     }
 
     private void newRoute() {
+        previewDraftPending = false;
         editingRouteId = "";
         setSelected("route-select", -1);
         setSelected("transponder-select", transponderIds.isEmpty() ? -1 : 0);
@@ -316,6 +326,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
             return;
         }
         pendingNewSave = editingRouteId.isEmpty();
+        previewDraftPending = false;
         component("status").setText("サーバーで検証・保存しています...");
         AtcClientNetworking.save(editingRouteId, transponderIds.get(transponderIndex),
                 selectedSectionIds, protectedSection, nextSection, selectedConflicts);
@@ -331,6 +342,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
     }
 
     private void duplicateRoute() {
+        previewDraftPending = false;
         UiNode select = component("route-select");
         int index = select.selectedIndex();
         if (index < 0 || index >= snapshot.routes().size()) {
@@ -373,6 +385,15 @@ public final class AtcManagementScreen extends UiEngineScreen {
             component("status").setText("プレビューする閉塞を1つ以上選択してください。");
             return;
         }
+        previewDraftSections.clear();
+        previewDraftSections.addAll(selectedSections);
+        previewDraftConflicts.clear();
+        previewDraftConflicts.addAll(selectedConflicts);
+        previewDraftTransponder = transponderIds.get(transponderIndex);
+        previewDraftProtected = protectedIndex >= 0 && protectedIndex < protectedIds.size()
+                ? protectedIds.get(protectedIndex) : "";
+        previewDraftNext = nextIndex > 0 && nextIndex <= nextIds.size() ? nextIds.get(nextIndex - 1) : "";
+        previewDraftPending = true;
         String protectedId = protectedIndex >= 0 && protectedIndex < protectedIds.size()
                 ? sectionLabel(protectedIds.get(protectedIndex)) : "未選択";
         String nextId = nextIndex > 0 && nextIndex <= nextIds.size()
@@ -391,6 +412,24 @@ public final class AtcManagementScreen extends UiEngineScreen {
         MinecraftClient.getInstance().setScreen(new RailGraphMapScreen(
                 java.util.Set.copyOf(selectedSections), java.util.Set.copyOf(conflictSections),
                 transponderIds.get(transponderIndex), label, this));
+    }
+
+    private void restorePreviewDraft() {
+        if (component("transponder-select") == null) return;
+        setSelected("transponder-select", transponderIds.indexOf(previewDraftTransponder));
+        setSelected("protected-select", protectedIds.indexOf(previewDraftProtected));
+        setSelected("next-select", previewDraftNext.isBlank() ? 0 : nextIds.indexOf(previewDraftNext) + 1);
+        for (int i = 0; i < sectionIds.size(); i++) {
+            UiNode check = component("section-check-" + i);
+            if (check != null) check.checked(previewDraftSections.contains(sectionIds.get(i)));
+        }
+        for (int i = 0; i < conflictIds.size(); i++) {
+            UiNode check = component("conflict-check-" + i);
+            if (check != null) check.checked(previewDraftConflicts.contains(conflictIds.get(i)));
+        }
+        UiNode status = component("status");
+        if (status != null) status.setText("プレビューから戻りました。保存前の進路設定を保持しています。");
+        relayout();
     }
 
     private void toggleRoute() {
