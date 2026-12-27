@@ -46,6 +46,16 @@ public final class AtcClientNetworking {
         ClientPlayNetworking.send(REQUEST, buf);
     }
 
+    public static void previewGraphSection(long revision, List<String> edgeIds) {
+        if (edgeIds == null || edgeIds.isEmpty() || edgeIds.size() > 8192) return;
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeVarInt(8);
+        buf.writeLong(revision);
+        buf.writeVarInt(edgeIds.size());
+        edgeIds.forEach(value -> buf.writeString(value, 256));
+        ClientPlayNetworking.send(REQUEST, buf);
+    }
+
     public static void saveGraphSection(long revision, List<String> edgeIds) {
         if (edgeIds == null || edgeIds.isEmpty() || edgeIds.size() > 8192) return;
         PacketByteBuf buf = PacketByteBufs.create();
