@@ -1,5 +1,8 @@
 package dev.nestaida.mtr4atc.fabric.mixin;
 
+import dev.nestaida.mtr4atc.common.AtcSpeedLimit;
+import dev.nestaida.mtr4atc.fabric.VehicleScriptRuntime;
+import dev.nestaida.mtr4atc.fabric.mixin.access.VehicleSchemaAccessor;
 import dev.nestaida.mtr4atc.fabric.tsc.VehicleSnapshotBridge;
 import org.mtr.core.data.Position;
 import org.mtr.core.data.Vehicle;
@@ -19,9 +22,22 @@ public abstract class VehicleMixin {
     @Shadow(remap = false) @Final private boolean isClientside;
 
     @Inject(method = "simulate", at = @At("TAIL"), remap = false)
-    private void mtr4atc$captureServerVehicle(long millisElapsed,
+    private void mtr4atc$applyAtcLimitAndCapture(long millisElapsed,
             ObjectArrayList<Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>>> vehiclePositions,
             Long2LongAVLTreeMap vehicleTimesAlongRoute, CallbackInfo ci) {
-        VehicleSnapshotBridge.capture((Vehicle) (Object) this, isClientside, vehiclePositions);
+        Vehicle vehicle = (Vehicle) (Object) this;
+        if (!isClientside) {
+            VehicleSchemaAccessor access = (VehicleSchemaAccessor) vehicle;
+            Double limit = VehicleScriptRuntime.speedLimitMetersPerMillisecond(vehicle);
+            if (limit != null) {
+                AtcSpeedLimit.Result clamped = AtcSpeedLimit.clamp(
+                        access.mtr4atc$getSpeed(), access.mtr4atc$getRailProgress(), millisElapsed, limit);
+                if (clamped.speedMetersPerMillisecond() != access.mtr4atc$getSpeed()) {
+                    access.mtr4atc$setSpeed(clamped.speedMetersPerMillisecond());
+                    access.mtr4atc$setRailProgress(clamped.railProgress());
+                }
+            }
+        }
+        VehicleSnapshotBridge.capture(vehicle, isClientside, vehiclePositions);
     }
 }

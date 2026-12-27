@@ -20,7 +20,6 @@ public final class VehicleCommandDispatcher {
 
     private VehicleCommandDispatcher() {}
 
-    /** Called from server-side Vehicle.simulate while the owning Simulator context is active. */
     public static void register(Vehicle vehicle, Simulator simulator) {
         if (vehicle == null || simulator == null) return;
         Key key = new Key(simulator.dimension, vehicle.getId());
@@ -31,6 +30,7 @@ public final class VehicleCommandDispatcher {
                 current.lastSeenNanos = System.nanoTime();
                 return current;
             }
+            if (current != null) VehicleScriptRuntime.clearVehicle(current.vehicle);
             return new Target(vehicle, simulator, leadingVehicleId(vehicle), System.nanoTime());
         });
     }
@@ -42,18 +42,14 @@ public final class VehicleCommandDispatcher {
         return cars.get(leadingIndex).getVehicleId();
     }
 
-    /** Remove both the live handle and any not-yet-consumed command on route exit. */
     public static void unregister(String dimension, long consistId) {
         Key key = new Key(dimension, consistId);
-        TARGETS.remove(key);
+        Target removed = TARGETS.remove(key);
+        if (removed != null) VehicleScriptRuntime.clearVehicle(removed.vehicle);
         MAILBOX.remove(dimension, consistId);
         SIGNAL_STATES.remove(dimension, consistId);
     }
 
-    /**
-     * Schedules an opaque integer for the exact current target.
-     * true means scheduled on TSC; mailbox publication is asynchronous.
-     */
     public static boolean submit(String dimension, long consistId, int value) {
         if (dimension == null || dimension.isBlank()) return false;
         Key key = new Key(dimension, consistId);
@@ -63,8 +59,6 @@ public final class VehicleCommandDispatcher {
         target.simulator.run(() -> {
             if (TARGETS.get(key) != target || !target.vehicle.isValid()) return;
             if (target.vehicle.getId() != consistId || !target.simulator.dimension.equals(dimension)) return;
-            // The public latest-state API is independent from the one-shot mailbox.
-            // A full command mailbox must not suppress publication of the accepted signal value.
             SIGNAL_STATES.publish(dimension, consistId, sequence, value, System.nanoTime());
             if (MAILBOX.publish(dimension, consistId, sequence, value)
                     && target.leadingVehicleId != null
@@ -75,7 +69,6 @@ public final class VehicleCommandDispatcher {
         return true;
     }
 
-    /** Latest server-accepted signal state; independent from one-shot command consumption. */
     public static VehicleSignalStateStore.Lookup latestSignalState(String dimension, long consistId) {
         Target target = TARGETS.get(new Key(dimension, consistId));
         if (target == null || System.nanoTime() - target.lastSeenNanos > TARGET_TTL_NANOS)
@@ -83,7 +76,6 @@ public final class VehicleCommandDispatcher {
         return SIGNAL_STATES.lookup(dimension, consistId, System.nanoTime());
     }
 
-    /** One-shot mailbox read; an execution engine must explicitly consume this value. */
     public static Integer consume(String dimension, long consistId) {
         return MAILBOX.consume(dimension, consistId);
     }
@@ -91,6 +83,7 @@ public final class VehicleCommandDispatcher {
     public static void expireTargets(long nowNanos) {
         TARGETS.entrySet().removeIf(entry -> {
             if (nowNanos - entry.getValue().lastSeenNanos <= TARGET_TTL_NANOS) return false;
+            VehicleScriptRuntime.clearVehicle(entry.getValue().vehicle);
             MAILBOX.remove(entry.getKey().dimension(), entry.getKey().consistId());
             SIGNAL_STATES.remove(entry.getKey().dimension(), entry.getKey().consistId());
             return true;
@@ -101,9 +94,11 @@ public final class VehicleCommandDispatcher {
     public static int pendingCommands() { return MAILBOX.pendingCount(); }
 
     public static void clear() {
+        TARGETS.values().forEach(target -> VehicleScriptRuntime.clearVehicle(target.vehicle));
         TARGETS.clear();
         MAILBOX.clear();
         SIGNAL_STATES.clear();
+        VehicleScriptRuntime.clearAll();
     }
 
     private record Key(String dimension, long consistId) {}

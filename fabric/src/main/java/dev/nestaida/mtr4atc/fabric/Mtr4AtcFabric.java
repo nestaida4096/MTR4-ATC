@@ -10,7 +10,6 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.block.AbstractBlock;
 import net.minecraft.block.Block;
 import net.minecraft.block.entity.BlockEntityType;
-import net.minecraft.item.BlockItem;
 import net.minecraft.item.Item;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
@@ -43,7 +42,10 @@ public final class Mtr4AtcFabric implements ModInitializer {
         ServerChunkEvents.CHUNK_LOAD.register(TransponderRegistry::onChunkLoad);
         ServerChunkEvents.CHUNK_UNLOAD.register(TransponderRegistry::onChunkUnload);
         ServerTickEvents.END_SERVER_TICK.register(server -> VehicleSnapshotBridge.drainOnServerThread());
-        ServerLifecycleEvents.SERVER_STARTED.register(server -> ScriptPackTransferNetworking.reloadApprovals());
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            VehicleScriptRuntime.load();
+            ScriptPackTransferNetworking.reloadApprovals();
+        });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             VehicleSnapshotBridge.clear();
             VehicleCommandDispatcher.clear();
