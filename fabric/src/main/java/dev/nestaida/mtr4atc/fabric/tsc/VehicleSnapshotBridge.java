@@ -69,15 +69,19 @@ public final class VehicleSnapshotBridge {
                     footprint.add(new Vec3(second.x(), second.y(), second.z()));
                 }));
 
+        double railProgress = ((VehicleSchemaAccessor) vehicle).mtr4atc$getRailProgress();
         double horizon = TransponderRegistry.maximumDynamicDistanceMeters(simulator.dimension);
         double nearestObstacleDistance = horizon > 0
-                ? TscOccupancyDistance.nearestOccupiedDistanceMeters(
-                        vehicle, vehiclePositions, ((VehicleSchemaAccessor) vehicle).mtr4atc$getRailProgress(), horizon)
+                ? TscOccupancyDistance.nearestOccupiedDistanceMeters(vehicle, vehiclePositions, railProgress, horizon)
                 : Double.NaN;
+        int blockHorizon = TransponderRegistry.maximumDynamicBlockCount(simulator.dimension);
+        int nearestOccupiedBlockCount = blockHorizon > 0
+                ? TscSignalBlockOccupancy.nearestOccupiedBlockCount(vehicle, vehiclePositions, railProgress, blockHorizon)
+                : -1;
         VehicleSnapshot snapshot = new VehicleSnapshot(
                 simulator.dimension, vehicle.getId(), onRoute, vehicle.getReversed(), vehicle.isMoving(),
                 head == null ? 0 : head.x(), head == null ? 0 : head.y(), head == null ? 0 : head.z(),
-                cars, System.nanoTime(), footprint, nearestObstacleDistance);
+                cars, System.nanoTime(), footprint, nearestObstacleDistance, nearestOccupiedBlockCount);
         if (onRoute) VehicleCommandDispatcher.register(vehicle, simulator, snapshot);
         HANDOFF.offer(snapshot);
         if (!SERVER_EVENTS.offer(snapshot)) {
