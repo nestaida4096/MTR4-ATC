@@ -275,10 +275,12 @@ public final class RailGraphSectionStore {
                                                  List<RailGraphSectionPlan.EntryAnchor> incoming) {
         if (existing == null || incoming == null) return false;
         for (EntryAnchor left : existing) {
-            if (left == null || left.approachEdge == null || left.approachEdge.isBlank()) continue;
+            if (left == null) continue;
             for (RailGraphSectionPlan.EntryAnchor right : incoming) {
-                if (right.approachEdge() == null) continue;
-                if (left.x == right.node().x() && left.y == right.node().y() && left.z == right.node().z()
+                if (left.x != right.node().x() || left.y != right.node().y() || left.z != right.node().z()) continue;
+                if (left.approachEdge == null || left.approachEdge.isBlank()) {
+                    if (left.externalConnections == 1) return true;
+                } else if (right.approachEdge() != null
                         && left.approachEdge.equals(right.approachEdge().value())) return true;
             }
         }
