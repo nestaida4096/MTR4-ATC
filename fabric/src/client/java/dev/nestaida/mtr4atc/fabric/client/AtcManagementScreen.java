@@ -147,7 +147,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
             nextIds.add(marker.sectionId());
         }
         snapshot.transponders().stream()
-                .sorted(Comparator.comparing(m -> m.pos().toShortString()))
+                .sorted(Comparator.comparing(AtcClientNetworking.Transponder::id))
                 .forEach(marker -> {
                     transponderIds.add(marker.id());
                     transponderPositions.add(marker.pos());
@@ -156,7 +156,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
 
         setOptions("route-select", snapshot.routes().stream().map(route -> routeLabel(route)).toList(), -1);
         setOptions("transponder-select", snapshot.transponders().stream()
-                .map(marker -> (marker.virtual() ? "仮想地上子 " : "地上子 ") + marker.pos().toShortString())
+                .map(marker -> "仮想地上子 " + (transponderIds.indexOf(marker.id()) + 1))
                 .toList(), transponderIds.isEmpty() ? -1 : 0);
         setOptions("protected-select", sectionIds.stream().map(this::sectionLabel).toList(), sectionIds.isEmpty() ? -1 : 0);
         List<String> nextLabels = new ArrayList<>();
@@ -203,8 +203,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
                 String id = sectionIds.get(i);
                 UiNode check = node(UiNode.Kind.CHECKBOX, "section-check-" + i,
                         sectionLabel(id), UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 18);
-                check.tooltip((snapshot.sections().stream().anyMatch(marker -> marker.sectionId().equals(id) && marker.graph())
-                        ? "TSCレールグラフ閉塞" : "物理区間マーカー") + " / 内部ID: " + id);
+                check.tooltip("TSCレールグラフ閉塞 / " + sectionLabel(id));
                 check.onClick(() -> relayout());
                 list.add(check);
             }
