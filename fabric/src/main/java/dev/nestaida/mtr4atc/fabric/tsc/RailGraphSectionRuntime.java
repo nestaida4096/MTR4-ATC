@@ -20,6 +20,7 @@ public final class RailGraphSectionRuntime {
     private static final Map<String, String> ROUTE_SIGNATURES = new ConcurrentHashMap<>();
     private static final Map<String, BlockSectionId> GRAPH_ROUTE_SECTIONS = new ConcurrentHashMap<>();
     private static final Map<String, Set<String>> GRAPH_ROUTES_BY_DIMENSION = new ConcurrentHashMap<>();
+    private static final Set<String> ORPHANED_GRAPH_ROUTES = ConcurrentHashMap.newKeySet();
     private static final Set<String> CUSTOM_ROUTE_OVERRIDES = ConcurrentHashMap.newKeySet();
 
     private RailGraphSectionRuntime() {}
@@ -112,12 +113,24 @@ public final class RailGraphSectionRuntime {
                 BlockSectionId section = GRAPH_ROUTE_SECTIONS.get(removedRoute);
                 if (routes.isActive(removedRoute)) {
                     if (section != null) interlocking.setAvailable(section, false);
+                    ORPHANED_GRAPH_ROUTES.add(removedRoute);
                     continue;
                 }
                 if (routes.isConfigured(removedRoute)) routes.unregister(removedRoute);
                 ROUTE_SIGNATURES.remove(removedRoute);
                 GRAPH_ROUTE_SECTIONS.remove(removedRoute);
             }
+        }
+        for (String orphaned : new HashSet<>(ORPHANED_GRAPH_ROUTES)) {
+            if (currentGraphRouteIds.contains(orphaned)) {
+                ORPHANED_GRAPH_ROUTES.remove(orphaned);
+                continue;
+            }
+            if (routes.isActive(orphaned)) continue;
+            if (routes.isConfigured(orphaned)) routes.unregister(orphaned);
+            ROUTE_SIGNATURES.remove(orphaned);
+            GRAPH_ROUTE_SECTIONS.remove(orphaned);
+            ORPHANED_GRAPH_ROUTES.remove(orphaned);
         }
         return List.copyOf(virtualTransponders);
     }
@@ -362,6 +375,7 @@ public final class RailGraphSectionRuntime {
         ROUTE_SIGNATURES.clear();
         GRAPH_ROUTE_SECTIONS.clear();
         GRAPH_ROUTES_BY_DIMENSION.clear();
+        ORPHANED_GRAPH_ROUTES.clear();
         CUSTOM_ROUTE_OVERRIDES.clear();
     }
 
