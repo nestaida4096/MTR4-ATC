@@ -18,8 +18,6 @@ public final class AtcManagementScreen extends UiEngineScreen {
     private AtcClientNetworking.Snapshot snapshot =
             new AtcClientNetworking.Snapshot("Loading ATC configuration...", List.of(), List.of(), List.of());
     private final List<String> sectionIds = new ArrayList<>();
-    private final List<String> markerSectionIds = new ArrayList<>();
-    private final List<BlockPos> markerPositions = new ArrayList<>();
     private final List<BlockPos> sectionPositions = new ArrayList<>();
     private final List<String> transponderIds = new ArrayList<>();
     private final List<BlockPos> transponderPositions = new ArrayList<>();
@@ -61,7 +59,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
         actionTop.add(button("delete", "削除", 48));
         actionTop.add(node(UiNode.Kind.SPACER, "action-top-spacer", "", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 1));
         UiNode actionBottom = node(UiNode.Kind.ROW, "action-bottom", "", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 20).gap(4);
-        actionBottom.add(button("group", "区間統合", 62));
+        actionBottom.add(button("sections", "閉塞管理", 62));
         actionBottom.add(button("toggle", "停止/有効", 58));
         actionBottom.add(button("preview", "概要", 48));
         actionBottom.add(node(UiNode.Kind.SPACER, "action-bottom-spacer", "", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 1));
@@ -93,7 +91,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
         bindClick("new", this::newRoute);
         bindClick("duplicate", this::duplicateRoute);
         bindClick("save", this::saveRoute);
-        bindClick("group", this::groupSelectedMarkers);
+        bindClick("sections", () -> MinecraftClient.getInstance().setScreen(new RailGraphSectionManagementScreen()));
         bindClick("delete", this::deleteRoute);
         bindClick("toggle", this::toggleRoute);
         bindClick("preview", this::previewRoute);
@@ -128,8 +126,6 @@ public final class AtcManagementScreen extends UiEngineScreen {
     private void rebuildOptions() {
         sectionIds.clear();
         sectionPositions.clear();
-        markerSectionIds.clear();
-        markerPositions.clear();
         transponderIds.clear();
         transponderPositions.clear();
         protectedIds.clear();
@@ -143,10 +139,6 @@ public final class AtcManagementScreen extends UiEngineScreen {
                         .thenComparingInt(m -> m.pos().getY()).thenComparingInt(m -> m.pos().getZ()))
                 .forEach(marker -> {
                     uniqueSections.putIfAbsent(marker.sectionId(), marker);
-                    if (!marker.graph()) {
-                        markerSectionIds.add(marker.sectionId());
-                        markerPositions.add(marker.pos());
-                    }
                 });
         for (AtcClientNetworking.Marker marker : uniqueSections.values()) {
             sectionIds.add(marker.sectionId());
@@ -180,8 +172,10 @@ public final class AtcManagementScreen extends UiEngineScreen {
 
     private String sectionLabel(String id) {
         int index = sectionIds.indexOf(id);
-        BlockPos pos = index >= 0 ? sectionPositions.get(index) : BlockPos.ORIGIN;
-        return "区間 " + (index + 1) + " — " + pos.toShortString();
+        AtcClientNetworking.GraphSection graphSection = snapshot.graphSections().stream()
+                .filter(section -> section.id().equals(id)).findFirst().orElse(null);
+        return graphSection == null ? "閉塞 " + (index + 1)
+                : graphSection.label() + " (" + graphSection.totalEdgeCount() + "レール)";
     }
 
     private void setOptions(String id, List<String> labels, int selected) {
@@ -342,24 +336,6 @@ public final class AtcManagementScreen extends UiEngineScreen {
         component("status").setText("サーバーで検証・保存しています...");
         AtcClientNetworking.save(editingRouteId, transponderIds.get(transponderIndex),
                 selectedSectionIds, protectedSection, nextSection, selectedConflicts);
-    }
-
-    private void groupSelectedMarkers() {
-        List<BlockPos> selected = new ArrayList<>();
-        for (int i = 0; i < markerPositions.size(); i++) {
-            UiNode check = component("marker-check-" + i);
-            if (check != null && check.checked()) selected.add(markerPositions.get(i));
-        }
-        if (selected.size() > 128) {
-            component("status").setText("一度に統合できる区間マーカーは最大128個です。");
-            return;
-        }
-        if (selected.size() < 2) {
-            component("status").setText("統合する区間マーカーを2個以上選択してください。");
-            return;
-        }
-        component("status").setText("サーバーが新しい区間IDを生成して統合しています...");
-        AtcClientNetworking.groupSections(selected);
     }
 
     private void deleteRoute() {
