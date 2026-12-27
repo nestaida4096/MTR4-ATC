@@ -62,7 +62,28 @@ public final class AtcConfigurationNetworking {
                 graphRevision = buf.readLong();
                 int edgeCount = bounded(buf.readVarInt(), 1, 8192, "graph edge count");
                 for (int i = 0; i < edgeCount; i++) conflicts.add(buf.readString(256));
-                if (action == 8) {
+                if (action == 10) {
+                RailGraphSnapshot graph = currentGraph(dimension, graphRevision);
+                Set<String> ids = new java.util.LinkedHashSet<>(sectionOperationIds);
+                if (ids.size() != sectionOperationIds.size() || ids.size() < 2)
+                    throw new IOException("Select at least two unique sections to merge.");
+                List<RailGraphSectionStore.Section> saved = RailGraphSectionStore.list(dimension);
+                List<String> edges = new ArrayList<>();
+                for (String id : ids) {
+                    requireSectionMutable(dimension, id, saved, true);
+                    RailGraphSectionStore.Section section = saved.stream()
+                            .filter(value -> value.sectionId.equals(id)).findFirst()
+                            .orElseThrow(() -> new IOException("A selected section no longer exists."));
+                    edges.addAll(section.edges);
+                }
+                RailGraphSectionPlan mergePreview = plan(graph, edges);
+                RailGraphSectionStore.validatePlan(mergePreview, ids);
+                sendSnapshot(player, "Merge preview: " + mergePreview.edges().size() + " rails, "
+                        + mergePreview.entryAnchors().size() + " directional virtual entries.",
+                        pageCenterX, pageCenterZ, pageRadius, false, List.of(mergePreview));
+                return;
+            }
+            if (action == 8) {
                     pageCenterX = buf.readDouble();
                     pageCenterZ = buf.readDouble();
                     pageRadius = buf.readDouble();
@@ -76,6 +97,17 @@ public final class AtcConfigurationNetworking {
             if (action == 4) {
                 int markerCount = bounded(buf.readVarInt(), 2, MAX_SELECTIONS, "group marker count");
                 for (int i = 0; i < markerCount; i++) sectionMarkers.add(buf.readBlockPos());
+            }
+            if (action == 10) {
+                graphRevision = buf.readLong();
+                int count = bounded(buf.readVarInt(), 2, 128, "merge preview section count");
+                for (int i = 0; i < count; i++) sectionOperationIds.add(buf.readString(128));
+                pageCenterX = buf.readDouble();
+                pageCenterZ = buf.readDouble();
+                pageRadius = buf.readDouble();
+                if (!Double.isFinite(pageCenterX) || !Double.isFinite(pageCenterZ)
+                        || !Double.isFinite(pageRadius) || pageRadius < 64 || pageRadius > 4096)
+                    throw new IllegalArgumentException("Invalid merge preview viewport bounds");
             }
             if (action == 7) {
                 sectionOperation = bounded(buf.readVarInt(), 0, 6, "section operation");
