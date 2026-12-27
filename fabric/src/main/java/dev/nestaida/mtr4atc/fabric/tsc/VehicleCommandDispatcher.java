@@ -63,8 +63,10 @@ public final class VehicleCommandDispatcher {
         target.simulator.run(() -> {
             if (TARGETS.get(key) != target || !target.vehicle.isValid()) return;
             if (target.vehicle.getId() != consistId || !target.simulator.dimension.equals(dimension)) return;
+            // The public latest-state API is independent from the one-shot mailbox.
+            // A full command mailbox must not suppress publication of the accepted signal value.
+            SIGNAL_STATES.publish(dimension, consistId, sequence, value, System.nanoTime());
             if (MAILBOX.publish(dimension, consistId, sequence, value)
-                    && SIGNAL_STATES.publish(dimension, consistId, sequence, value, System.nanoTime())
                     && target.leadingVehicleId != null
                     && VehicleScriptRuntime.execute(target.vehicle, target.leadingVehicleId, value)) {
                 MAILBOX.consume(dimension, consistId);
