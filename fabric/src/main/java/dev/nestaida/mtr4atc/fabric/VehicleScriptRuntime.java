@@ -19,8 +19,15 @@ public final class VehicleScriptRuntime {
     private static final Gson GSON = new Gson();
     private static final int MAX_BYTES = 65536;
     private static final Map<String, VehicleSignalScript> SCRIPTS = new HashMap<>();
-    private static final ConcurrentHashMap<Vehicle, Double> SPEED_LIMITS = new ConcurrentHashMap<>();
+    // VehicleSchema is mutable; use identity semantics so a changing equals/hashCode cannot orphan a cap.
+    private static final Map<Vehicle, Double> SPEED_LIMITS =
+            Collections.synchronizedMap(new IdentityHashMap<>());
     private static final LongAdder EXECUTED = new LongAdder(), MISSING = new LongAdder(), FAILURES = new LongAdder();
+    private static final LongAdder CLAMPED_TICKS = new LongAdder();
+    private static volatile String lastActionVehicleId = "none";
+    private static volatile long lastActionConsistId;
+    private static volatile int lastActionSignal;
+    private static volatile Double lastActionSpeedTargetKmh;
 
     private VehicleScriptRuntime() {}
 
@@ -89,6 +96,10 @@ public final class VehicleScriptRuntime {
             Double speedLimit = AtcSpeedLimit.kmhToMetersPerMillisecondOrNull(action.speedTarget());
             if (speedLimit == null) SPEED_LIMITS.remove(vehicle);
             else SPEED_LIMITS.put(vehicle, speedLimit);
+            lastActionVehicleId = vehicleId;
+            lastActionConsistId = vehicle.getId();
+            lastActionSignal = signal;
+            lastActionSpeedTargetKmh = action.speedTarget();
             EXECUTED.increment();
             return true;
         } catch (RuntimeException exception) {
@@ -110,9 +121,28 @@ public final class VehicleScriptRuntime {
 
     public static void clearAll() { SPEED_LIMITS.clear(); }
 
+    public static double speedLimitKmh(Vehicle vehicle) {
+        Double limit = SPEED_LIMITS.get(vehicle);
+        return limit == null ? Double.NaN : limit * 3_600.0;
+    }
+
+    public static int activeSpeedLimitCount() {
+        synchronized (SPEED_LIMITS) { return SPEED_LIMITS.size(); }
+    }
+
+    public static void recordClampedTick() { CLAMPED_TICKS.increment(); }
+    public static long clampedTickCount() { return CLAMPED_TICKS.sum(); }
     public static long executedCount() { return EXECUTED.sum(); }
     public static long missingCount() { return MISSING.sum(); }
     public static long failureCount() { return FAILURES.sum(); }
+    public static int profileCount() { synchronized (VehicleScriptRuntime.class) { return SCRIPTS.size(); } }
+    public static String lastActionSummary() {
+        Double target = lastActionSpeedTargetKmh;
+        return target == null ? String.format(java.util.Locale.ROOT,
+                "vehicle=%s consist=%d signal=%d speedTarget=unset", lastActionVehicleId, lastActionConsistId, lastActionSignal)
+                : String.format(java.util.Locale.ROOT,
+                "vehicle=%s consist=%d signal=%d speedTarget=%.3fkm/h", lastActionVehicleId, lastActionConsistId, lastActionSignal, target);
+    }
 
     private static final class Manifest { int apiVersion; Map<String, String> vehicles; }
     private static final class Script { int apiVersion; Map<String, Action> signals; }
