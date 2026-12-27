@@ -2,6 +2,7 @@ package dev.nestaida.mtr4atc.fabric.mixin;
 
 import dev.nestaida.mtr4atc.common.AtcSpeedLimit;
 import dev.nestaida.mtr4atc.fabric.VehicleScriptRuntime;
+import dev.nestaida.mtr4atc.fabric.mixin.VehicleExtraDataInvoker;
 import dev.nestaida.mtr4atc.fabric.mixin.access.VehicleSchemaAccessor;
 import dev.nestaida.mtr4atc.fabric.tsc.VehicleSnapshotBridge;
 import org.mtr.core.data.Position;
@@ -30,6 +31,16 @@ public abstract class VehicleMixin {
             VehicleSchemaAccessor access = (VehicleSchemaAccessor) vehicle;
             Double limit = VehicleScriptRuntime.speedLimitMetersPerMillisecond(vehicle);
             if (limit != null) {
+                // Publish the ATC cap through MTR's per-vehicle speed target. This is the
+                // value used by client-side prediction; changing shared rail PathData would
+                // incorrectly constrain every train using that rail.
+                VehicleExtraDataInvoker extraData = (VehicleExtraDataInvoker) vehicle.vehicleExtraData;
+                double mtrTarget = vehicle.vehicleExtraData.getSpeedTarget();
+                double cappedTarget = AtcSpeedLimit.clampSpeedTarget(mtrTarget, limit);
+                if (Double.compare(cappedTarget, mtrTarget) != 0) {
+                    extraData.mtr4atc$setSpeedTarget(cappedTarget);
+                }
+
                 AtcSpeedLimit.Result clamped = AtcSpeedLimit.clamp(
                         access.mtr4atc$getSpeed(), access.mtr4atc$getRailProgress(), millisElapsed, limit);
                 if (clamped.speedMetersPerMillisecond() != access.mtr4atc$getSpeed()) {
