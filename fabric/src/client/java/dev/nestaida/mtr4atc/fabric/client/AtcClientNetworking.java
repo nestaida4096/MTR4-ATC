@@ -47,7 +47,7 @@ public final class AtcClientNetworking {
     }
 
     public static void previewGraphMerge(long revision, List<String> sectionIds,
-                                         double centerX, double centerZ, double radius) {
+                                         double centerX, double centerZ, double radius, boolean overview) {
         if (sectionIds == null || sectionIds.size() < 2 || sectionIds.size() > 128
                 || !Double.isFinite(centerX) || !Double.isFinite(centerZ) || !Double.isFinite(radius)) return;
         PacketByteBuf buf = PacketByteBufs.create();
@@ -58,6 +58,7 @@ public final class AtcClientNetworking {
         buf.writeDouble(centerX);
         buf.writeDouble(centerZ);
         buf.writeDouble(Math.max(64, Math.min(4096, radius)));
+        buf.writeBoolean(overview);
         ClientPlayNetworking.send(REQUEST, buf);
     }
 
