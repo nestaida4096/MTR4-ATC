@@ -162,3 +162,8 @@ Remaining work:
 - Implement the isolated JavaScript runtime and approved resource-pack script transfer/cache.
 
 The active runtime is centered on manually placed terminals and uses MTR/TSC as the authority for vehicle/path observations. CI does not launch Minecraft.
+
+
+### Select a point anywhere on the rail segment
+
+Right-click the rail block directly above the terminal with the brush. The screen shows the clicked coordinates, which are stored as the transponder's detection center. You can select a point between rail nodes within that rail block, not only a node position. The server responds with an explicit save-success or save-failure message. Reopening the screen reloads the mode and settings stored by the server.

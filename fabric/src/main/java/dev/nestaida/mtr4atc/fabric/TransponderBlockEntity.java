@@ -21,50 +21,58 @@ public final class TransponderBlockEntity extends BlockEntity {
     private TransponderMode mode = TransponderMode.STATIC;
     private DynamicSignalProfile dynamicProfile;
     private UUID owner;
+    private double anchorX = Double.NaN;
+    private double anchorY = Double.NaN;
+    private double anchorZ = Double.NaN;
 
     public TransponderBlockEntity(BlockPos pos, BlockState state) {
         super(Mtr4AtcFabric.TRANSPONDER_ENTITY, pos, state);
         transponderId = "tp-" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16);
     }
 
-    /** Static output; for dynamic mode this returns the configured unknown-observation fallback. */
     public int getSignalValue() {
-        return mode == TransponderMode.DYNAMIC && dynamicProfile != null
-                ? dynamicProfile.unknownValue() : signalValue;
+        return mode == TransponderMode.DYNAMIC && dynamicProfile != null ? dynamicProfile.unknownValue() : signalValue;
     }
     public String getTransponderId() { return transponderId; }
     public TransponderMode getMode() { return mode; }
     public DynamicSignalProfile getDynamicProfile() { return dynamicProfile; }
     public UUID getOwner() { return owner; }
     public boolean isOwner(UUID playerId) { return owner != null && owner.equals(playerId); }
-    public void assignOwnerIfAbsent(UUID playerId) { if (owner == null && playerId != null) { owner = playerId; markDirty(); } }
+    public void assignOwnerIfAbsent(UUID playerId) {
+        if (owner == null && playerId != null) { owner = playerId; markDirty(); }
+    }
 
-    /** Backwards-compatible configuration path; legacy callers always configure a static terminal. */
-    public void configure(String id, int value) { configureStatic(id, value); }
+    public double getAnchorX() { return Double.isFinite(anchorX) ? anchorX : pos.getX() + 0.5; }
+    public double getAnchorY() { return Double.isFinite(anchorY) ? anchorY : pos.getY() + 1.0; }
+    public double getAnchorZ() { return Double.isFinite(anchorZ) ? anchorZ : pos.getZ() + 0.5; }
 
-    public void configureStatic(String id, int value) {
-        validateId(id);
-        transponderId = id;
-        signalValue = value;
-        mode = TransponderMode.STATIC;
-        dynamicProfile = null;
+    public void setAnchor(double x, double y, double z) {
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                || x < pos.getX() || x > pos.getX() + 1
+                || y < pos.getY() + 1 || y > pos.getY() + 2
+                || z < pos.getZ() || z > pos.getZ() + 1) {
+            throw new IllegalArgumentException("Anchor must be on the rail block directly above the terminal");
+        }
+        anchorX = x; anchorY = y; anchorZ = z;
         refresh();
     }
 
+    public void configure(String id, int value) { configureStatic(id, value); }
+    public void configureStatic(String id, int value) {
+        validateId(id);
+        transponderId = id; signalValue = value; mode = TransponderMode.STATIC; dynamicProfile = null;
+        refresh();
+    }
     public void configureDynamic(String id, DynamicSignalProfile profile) {
         validateId(id);
         if (profile == null) throw new IllegalArgumentException("dynamic profile must not be null");
-        transponderId = id;
-        mode = TransponderMode.DYNAMIC;
-        dynamicProfile = profile;
+        transponderId = id; mode = TransponderMode.DYNAMIC; dynamicProfile = profile;
         signalValue = profile.unknownValue();
         refresh();
     }
-
     private static void validateId(String id) {
         if (id == null || id.isBlank()) throw new IllegalArgumentException("transponder id must not be blank");
     }
-
     private void refresh() {
         markDirty();
         if (world instanceof ServerWorld serverWorld) {
@@ -80,6 +88,9 @@ public final class TransponderBlockEntity extends BlockEntity {
         nbt.putString("TransponderId", transponderId);
         nbt.putString("Mode", mode.name());
         if (owner != null) nbt.putUuid("Owner", owner);
+        if (Double.isFinite(anchorX) && Double.isFinite(anchorY) && Double.isFinite(anchorZ)) {
+            nbt.putDouble("AnchorX", anchorX); nbt.putDouble("AnchorY", anchorY); nbt.putDouble("AnchorZ", anchorZ);
+        }
         if (mode == TransponderMode.DYNAMIC && dynamicProfile != null) {
             nbt.putInt("ClearValue", dynamicProfile.clearValue());
             nbt.putInt("UnknownValue", dynamicProfile.unknownValue());
@@ -100,27 +111,24 @@ public final class TransponderBlockEntity extends BlockEntity {
         signalValue = nbt.getInt("SignalValue");
         String storedId = nbt.contains("TransponderId") ? nbt.getString("TransponderId") : "";
         transponderId = storedId.isBlank() || storedId.equals("default")
-                ? "tp-" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16)
-                : storedId;
+                ? "tp-" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16) : storedId;
         owner = nbt.containsUuid("Owner") ? nbt.getUuid("Owner") : null;
-        mode = TransponderMode.STATIC;
-        dynamicProfile = null;
+        anchorX = nbt.contains("AnchorX") ? nbt.getDouble("AnchorX") : Double.NaN;
+        anchorY = nbt.contains("AnchorY") ? nbt.getDouble("AnchorY") : Double.NaN;
+        anchorZ = nbt.contains("AnchorZ") ? nbt.getDouble("AnchorZ") : Double.NaN;
+        mode = TransponderMode.STATIC; dynamicProfile = null;
         if (nbt.contains("Mode") && "DYNAMIC".equals(nbt.getString("Mode"))) {
             try {
                 NbtList entries = nbt.getList("DistanceBands", NbtElement.COMPOUND_TYPE);
                 List<DistanceSignalBand> bands = new ArrayList<>();
                 for (int i = 0; i < entries.size(); i++) {
                     NbtCompound entry = entries.getCompound(i);
-                    bands.add(new DistanceSignalBand(
-                            entry.getDouble("MaximumDistance"), entry.getInt("SignalValue")));
+                    bands.add(new DistanceSignalBand(entry.getDouble("MaximumDistance"), entry.getInt("SignalValue")));
                 }
-                dynamicProfile = new DynamicSignalProfile(bands,
-                        nbt.getInt("ClearValue"), nbt.getInt("UnknownValue"));
+                dynamicProfile = new DynamicSignalProfile(bands, nbt.getInt("ClearValue"), nbt.getInt("UnknownValue"));
                 mode = TransponderMode.DYNAMIC;
             } catch (RuntimeException invalidProfile) {
-                // Corrupt/unsupported dynamic configuration is downgraded to static fallback.
-                mode = TransponderMode.STATIC;
-                dynamicProfile = null;
+                mode = TransponderMode.STATIC; dynamicProfile = null;
             }
         }
     }
