@@ -42,6 +42,12 @@ public final class RailGraphSectionStore {
             if (section.label == null || section.label.isBlank()) section.label = "閉塞";
             if (section.edges.stream().anyMatch(RailGraphSectionStore::blank))
                 throw new IOException("Graph section contains a blank edge identity");
+            if (new HashSet<>(section.edges).size() != section.edges.size())
+                throw new IOException("Graph section contains duplicate edge identities");
+            if (section.entryAnchors.stream().anyMatch(anchor -> anchor == null || blank(anchor.transponderId)
+                    || anchor.externalConnections < 1 || anchor.externalConnections > 64
+                    || anchor.approachEdge != null && blank(anchor.approachEdge)))
+                throw new IOException("Graph section contains an invalid entry anchor");
             if (section.enabled) {
                 for (String edge : section.edges) {
                     String owner = enabledEdgeOwners.putIfAbsent(section.dimension + "#" + edge, section.sectionId);
@@ -170,7 +176,8 @@ public final class RailGraphSectionStore {
         copy.graphRevision = source.graphRevision;
         copy.edges = new ArrayList<>(source.edges);
         copy.entryAnchors = new ArrayList<>();
-        copy.label = source.label + " コピー";
+        String baseLabel = source.label == null ? "閉塞" : source.label;
+        copy.label = (baseLabel.length() > 44 ? baseLabel.substring(0, 44) : baseLabel) + " コピー";
         copy.enabled = false;
         for (EntryAnchor anchor : source.entryAnchors) {
             String id = "vtx-" + UUID.nameUUIDFromBytes((dimension + "|" + copy.sectionId + "|" +
