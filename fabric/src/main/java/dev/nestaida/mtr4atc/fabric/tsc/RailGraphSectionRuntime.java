@@ -292,23 +292,24 @@ public final class RailGraphSectionRuntime {
         for (RailGraphSectionStore.Section stored : store.sections) {
             if (!dimension.equals(stored.dimension)) continue;
             List<RailGraphEdge> edges = new ArrayList<>();
-            boolean available = stored.enabled && graph != null && dimension.equals(graph.dimension());
+            boolean trackable = graph != null && dimension.equals(graph.dimension());
             for (String edgeId : stored.edges) {
                 try {
                     RailEdgeId id = RailEdgeId.parse(edgeId);
                     if (stored.enabled) sectionByEdge.put(id, stored.sectionId);
-                    if (available && stored.enabled) {
+                    if (trackable) {
                         RailGraphEdge edge = graph.edge(id).orElse(null);
-                        if (edge == null || edge.geometry().size() < 2) available = false;
+                        if (edge == null || edge.geometry().size() < 2) trackable = false;
                         else edges.add(edge);
                     }
                 } catch (IllegalArgumentException exception) {
-                    available = false;
+                    trackable = false;
                 }
             }
+            boolean available = stored.enabled && trackable;
             RailGraphSectionOccupancyTracker.SectionGeometry geometry =
                     new RailGraphSectionOccupancyTracker.SectionGeometry(
-                            new BlockSectionId(stored.sectionId), available ? edges : List.of(), available);
+                            new BlockSectionId(stored.sectionId), trackable ? edges : List.of(), available, trackable);
             geometries.add(geometry);
             byId.put(stored.sectionId, geometry);
         }
