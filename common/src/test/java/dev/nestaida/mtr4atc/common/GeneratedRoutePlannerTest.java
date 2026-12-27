@@ -111,6 +111,21 @@ class GeneratedRoutePlannerTest {
         assertTrue(routes.get(0).conflictingRouteIds().contains(routes.get(1).id()));
     }
 
+    @Test void unassignedConnectedRailFailsClosedInsteadOfInventingAnExit() {
+        RailGraphSnapshot partial = new RailGraphSnapshot("minecraft:overworld", 15, List.of(
+                new RailGraphEdge(entryEdge, approach, a, false, false, true),
+                new RailGraphEdge(ab, a, b, false, false, true),
+                new RailGraphEdge(bc, b, c, false, false, true)));
+        assertThrows(IllegalArgumentException.class, () -> GeneratedRoutePlanner.generate(partial, List.of(
+                section("A", ab, List.of(new GeneratedRoutePlanner.EntryInput("entry", a, entryEdge))))));
+    }
+
+    @Test void disabledAdjacentSectionBlocksRouteGeneration() {
+        assertThrows(IllegalArgumentException.class, () -> GeneratedRoutePlanner.generate(graph(), List.of(
+                section("A", ab, List.of(new GeneratedRoutePlanner.EntryInput("entry", a, entryEdge))),
+                new GeneratedRoutePlanner.SectionInput("B", false, Set.of(bc), List.of()))));
+    }
+
     @Test void missingRailFailsClosed() {
         RailEdgeId missing = RailEdgeId.of(new RailNodeId(300, 64, 0), new RailNodeId(310, 64, 0));
         assertThrows(IllegalArgumentException.class, () -> GeneratedRoutePlanner.generate(graph(),

@@ -486,10 +486,26 @@ public final class AtcConfigurationNetworking {
         if (old == null) {
             if (VehicleSnapshotBridge.isRouteActive(dimension, routeId))
                 throw new IOException("This route currently holds a reservation. Wait until it is released before changing its state.");
+            var generatedTarget = dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.generatedRoutes(dimension)
+                    .stream().filter(route -> route.id().equals(routeId)).findFirst().orElse(null);
+            if (enabled && generatedTarget != null
+                    && dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.generatedRoutes(dimension).stream()
+                    .filter(route -> route.entryNode().equals(generatedTarget.entryNode())
+                            && route.approachEdge().equals(generatedTarget.approachEdge()))
+                    .anyMatch(route -> VehicleSnapshotBridge.isRouteActive(dimension, route.id())))
+                throw new IOException("Another alternative from this physical entry currently holds a reservation.");
             if (!dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime
                     .setGeneratedRouteEnabled(dimension, routeId, enabled))
                 throw new IOException("Selected generated route no longer exists; refresh the map.");
-            if (!enabled) VehicleSnapshotBridge.removeRoute(dimension, routeId);
+            if (!enabled) {
+                VehicleSnapshotBridge.removeRoute(dimension, routeId);
+            } else if (generatedTarget != null) {
+                dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.generatedRoutes(dimension).stream()
+                        .filter(route -> route.entryNode().equals(generatedTarget.entryNode())
+                                && route.approachEdge().equals(generatedTarget.approachEdge())
+                                && !route.id().equals(routeId))
+                        .forEach(route -> VehicleSnapshotBridge.removeRoute(dimension, route.id()));
+            }
             return;
         }
         if (old.isEnabled() == enabled) return;
@@ -693,7 +709,7 @@ public final class AtcConfigurationNetworking {
             if (writtenRoutes++ >= 256) break;
             String protectedId = route.sectionIds().get(0);
             boolean routeEnabled = !dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime
-                    .isGeneratedRouteDisabled(route.id());
+                    .isGeneratedRouteDisabled(dimension, route.id());
             out.writeString(route.id(), 128);
             out.writeBoolean(routeEnabled);
             boolean ready = routeEnabled && VehicleSnapshotBridge.isRouteConfigured(dimension, route.id())

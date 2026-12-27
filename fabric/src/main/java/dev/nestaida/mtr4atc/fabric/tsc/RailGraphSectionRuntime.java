@@ -23,6 +23,7 @@ public final class RailGraphSectionRuntime {
     private static final Set<String> ORPHANED_GRAPH_ROUTES = ConcurrentHashMap.newKeySet();
     private static final Set<String> CUSTOM_ROUTE_OVERRIDES = ConcurrentHashMap.newKeySet();
     private static final Set<String> DISABLED_GENERATED_ROUTES = ConcurrentHashMap.newKeySet();
+    private static final Set<String> SELECTED_GENERATED_ROUTES = ConcurrentHashMap.newKeySet();
     private static final Map<String, List<GeneratedRoutePlanner.GeneratedRoute>> GENERATED_ROUTES = new ConcurrentHashMap<>();
 
     private RailGraphSectionRuntime() {}
@@ -60,21 +61,26 @@ public final class RailGraphSectionRuntime {
         Map<String, RailGraphSectionStore.EntryAnchor> anchorsById = new HashMap<>();
         List<GeneratedRoutePlanner.SectionInput> routeSections = new ArrayList<>();
         for (RailGraphSectionStore.Section stored : store.sections) {
-            if (!dimension.equals(stored.dimension) || !stored.enabled) continue;
-            RailGraphSectionOccupancyTracker.SectionGeometry sectionGeometry = byId.get(stored.sectionId);
-            if (sectionGeometry == null || !sectionGeometry.available() || stored.entryAnchors == null) continue;
+            if (!dimension.equals(stored.dimension)) continue;
             Set<RailEdgeId> selectedEdges = new HashSet<>();
             for (String value : stored.edges) selectedEdges.add(RailEdgeId.parse(value));
             List<GeneratedRoutePlanner.EntryInput> entries = new ArrayList<>();
-            for (RailGraphSectionStore.EntryAnchor anchor : stored.entryAnchors) {
-                RailNodeId node = new RailNodeId(anchor.x, anchor.y, anchor.z);
-                if (anchor.approachEdge == null || anchor.approachEdge.isBlank()) continue;
-                RailEdgeId approachEdge = RailEdgeId.parse(anchor.approachEdge);
-                if (!graph.nodes().contains(node) || !graph.connectedEdges(node).contains(approachEdge)) continue;
-                entries.add(new GeneratedRoutePlanner.EntryInput(anchor.transponderId, node, approachEdge));
-                anchorsById.put(anchor.transponderId, anchor);
+            boolean routeSectionEnabled = stored.enabled;
+            if (stored.enabled) {
+                RailGraphSectionOccupancyTracker.SectionGeometry sectionGeometry = byId.get(stored.sectionId);
+                routeSectionEnabled = sectionGeometry != null && sectionGeometry.available();
+                if (routeSectionEnabled && stored.entryAnchors != null) {
+                    for (RailGraphSectionStore.EntryAnchor anchor : stored.entryAnchors) {
+                        RailNodeId node = new RailNodeId(anchor.x, anchor.y, anchor.z);
+                        if (anchor.approachEdge == null || anchor.approachEdge.isBlank()) continue;
+                        RailEdgeId approachEdge = RailEdgeId.parse(anchor.approachEdge);
+                        if (!graph.nodes().contains(node) || !graph.connectedEdges(node).contains(approachEdge)) continue;
+                        entries.add(new GeneratedRoutePlanner.EntryInput(anchor.transponderId, node, approachEdge));
+                        anchorsById.put(anchor.transponderId, anchor);
+                    }
+                }
             }
-            routeSections.add(new GeneratedRoutePlanner.SectionInput(stored.sectionId, true, selectedEdges, entries));
+            routeSections.add(new GeneratedRoutePlanner.SectionInput(stored.sectionId, routeSectionEnabled, selectedEdges, entries));
         }
 
         final List<GeneratedRoutePlanner.GeneratedRoute> generatedRoutes;
@@ -109,7 +115,7 @@ public final class RailGraphSectionRuntime {
             currentGraphRouteIds.add(routeId);
             BlockSectionId protectedSection = new BlockSectionId(firstSectionId);
             GRAPH_ROUTE_SECTIONS.put(routeId, protectedSection);
-            if (DISABLED_GENERATED_ROUTES.contains(routeId)) {
+            if (isGeneratedRouteDisabled(dimension, routeId)) {
                 if (routes.isActive(routeId)) {
                     interlocking.setAvailable(protectedSection, false);
                     continue;
@@ -197,20 +203,24 @@ public final class RailGraphSectionRuntime {
         CachedGeometry geometry = geometryFor(dimension, graph, store);
         List<GeneratedRoutePlanner.SectionInput> inputs = new ArrayList<>();
         for (RailGraphSectionStore.Section stored : store.sections) {
-            if (!stored.enabled || !dimension.equals(stored.dimension)) continue;
-            RailGraphSectionOccupancyTracker.SectionGeometry section = geometry.byId.get(stored.sectionId);
-            if (section == null || !section.available() || stored.entryAnchors == null) continue;
+            if (!dimension.equals(stored.dimension)) continue;
             Set<RailEdgeId> edges = new HashSet<>();
             for (String value : stored.edges) edges.add(RailEdgeId.parse(value));
             List<GeneratedRoutePlanner.EntryInput> entries = new ArrayList<>();
-            for (RailGraphSectionStore.EntryAnchor anchor : stored.entryAnchors) {
-                if (anchor.approachEdge == null || anchor.approachEdge.isBlank()) continue;
-                RailNodeId node = new RailNodeId(anchor.x, anchor.y, anchor.z);
-                RailEdgeId approach = RailEdgeId.parse(anchor.approachEdge);
-                if (graph.nodes().contains(node) && graph.connectedEdges(node).contains(approach))
-                    entries.add(new GeneratedRoutePlanner.EntryInput(anchor.transponderId, node, approach));
+            if (stored.enabled) {
+                RailGraphSectionOccupancyTracker.SectionGeometry section = geometry.byId.get(stored.sectionId);
+                if (section == null || !section.available()) return List.of();
+                if (stored.entryAnchors != null) {
+                    for (RailGraphSectionStore.EntryAnchor anchor : stored.entryAnchors) {
+                        if (anchor.approachEdge == null || anchor.approachEdge.isBlank()) continue;
+                        RailNodeId node = new RailNodeId(anchor.x, anchor.y, anchor.z);
+                        RailEdgeId approach = RailEdgeId.parse(anchor.approachEdge);
+                        if (graph.nodes().contains(node) && graph.connectedEdges(node).contains(approach))
+                            entries.add(new GeneratedRoutePlanner.EntryInput(anchor.transponderId, node, approach));
+                    }
+                }
             }
-            inputs.add(new GeneratedRoutePlanner.SectionInput(stored.sectionId, true, edges, entries));
+            inputs.add(new GeneratedRoutePlanner.SectionInput(stored.sectionId, stored.enabled, edges, entries));
         }
         try {
             List<GeneratedRoutePlanner.GeneratedRoute> generated = GeneratedRoutePlanner.generate(graph, inputs);
@@ -222,15 +232,42 @@ public final class RailGraphSectionRuntime {
         }
     }
 
-    public static boolean isGeneratedRouteDisabled(String routeId) {
-        return DISABLED_GENERATED_ROUTES.contains(routeId);
+    private static boolean sameEntryApproach(GeneratedRoutePlanner.GeneratedRoute left,
+                                             GeneratedRoutePlanner.GeneratedRoute right) {
+        return left.entryNode().equals(right.entryNode()) && left.approachEdge().equals(right.approachEdge());
+    }
+
+    public static boolean isGeneratedRouteDisabled(String dimension, String routeId) {
+        if (DISABLED_GENERATED_ROUTES.contains(routeId)) return true;
+        List<GeneratedRoutePlanner.GeneratedRoute> all = generatedRoutes(dimension);
+        GeneratedRoutePlanner.GeneratedRoute target = all.stream()
+                .filter(route -> route.id().equals(routeId)).findFirst().orElse(null);
+        if (target == null) return true;
+        long alternatives = all.stream().filter(route -> sameEntryApproach(route, target)).count();
+        return alternatives > 1 && !SELECTED_GENERATED_ROUTES.contains(routeId);
     }
 
     public static boolean setGeneratedRouteEnabled(String dimension, String routeId, boolean enabled) {
-        boolean known = generatedRoutes(dimension).stream().anyMatch(route -> route.id().equals(routeId));
-        if (!known) return false;
-        if (enabled) DISABLED_GENERATED_ROUTES.remove(routeId);
-        else DISABLED_GENERATED_ROUTES.add(routeId);
+        List<GeneratedRoutePlanner.GeneratedRoute> all = generatedRoutes(dimension);
+        GeneratedRoutePlanner.GeneratedRoute target = all.stream()
+                .filter(route -> route.id().equals(routeId)).findFirst().orElse(null);
+        if (target == null) return false;
+        Set<String> siblings = new HashSet<>();
+        all.stream().filter(route -> sameEntryApproach(route, target)).forEach(route -> siblings.add(route.id()));
+        if (siblings.size() > 1) {
+            if (enabled) {
+                SELECTED_GENERATED_ROUTES.removeIf(siblings::contains);
+                SELECTED_GENERATED_ROUTES.add(routeId);
+                DISABLED_GENERATED_ROUTES.remove(routeId);
+            } else {
+                SELECTED_GENERATED_ROUTES.remove(routeId);
+                DISABLED_GENERATED_ROUTES.add(routeId);
+            }
+        } else if (enabled) {
+            DISABLED_GENERATED_ROUTES.remove(routeId);
+        } else {
+            DISABLED_GENERATED_ROUTES.add(routeId);
+        }
         return true;
     }
 
@@ -529,6 +566,7 @@ public final class RailGraphSectionRuntime {
         ORPHANED_GRAPH_ROUTES.clear();
         CUSTOM_ROUTE_OVERRIDES.clear();
         DISABLED_GENERATED_ROUTES.clear();
+        SELECTED_GENERATED_ROUTES.clear();
         GENERATED_ROUTES.clear();
     }
 

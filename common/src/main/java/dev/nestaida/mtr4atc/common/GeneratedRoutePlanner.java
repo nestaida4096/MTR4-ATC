@@ -19,18 +19,22 @@ public final class GeneratedRoutePlanner {
         Objects.requireNonNull(graph, "graph");
         Objects.requireNonNull(source, "source");
         Map<String, SectionInput> sections = new TreeMap<>();
-        Map<RailNodeId, Set<String>> sectionsAtNode = new TreeMap<>();
+        Map<RailEdgeId, String> ownerByEdge = new HashMap<>();
         for (SectionInput section : source) {
             if (!section.enabled()) continue;
             if (sections.putIfAbsent(section.id(), section) != null)
                 throw new IllegalArgumentException("Duplicate enabled section: " + section.id());
             if (section.edges().isEmpty()) throw new IllegalArgumentException("Enabled section has no rails: " + section.id());
             for (RailEdgeId id : section.edges()) {
-                RailGraphEdge edge = graph.edge(id).orElseThrow(
+                if (ownerByEdge.putIfAbsent(id, section.id()) != null)
+                    throw new IllegalArgumentException("Enabled sections overlap on rail: " + id.value());
+                graph.edge(id).orElseThrow(
                         () -> new IllegalArgumentException("Section references missing or stale rail: " + id.value()));
-                sectionsAtNode.computeIfAbsent(edge.first(), ignored -> new TreeSet<>()).add(section.id());
-                sectionsAtNode.computeIfAbsent(edge.second(), ignored -> new TreeSet<>()).add(section.id());
             }
+        }
+        for (SectionInput section : source) {
+            if (section.enabled()) continue;
+            for (RailEdgeId id : section.edges()) ownerByEdge.putIfAbsent(id, section.id());
         }
 
         List<Seed> seeds = new ArrayList<>();
@@ -40,6 +44,9 @@ public final class GeneratedRoutePlanner {
                     throw new IllegalArgumentException("Entry approach is missing or inside its protected section: " + entry.id());
                 if (!graph.connectedEdges(entry.node()).contains(entry.approachEdge()))
                     throw new IllegalArgumentException("Entry approach is not connected to its boundary: " + entry.id());
+                String approachOwner = ownerByEdge.get(entry.approachEdge());
+                if (approachOwner != null && !sections.containsKey(approachOwner))
+                    throw new IllegalArgumentException("Entry approach belongs to a disabled section: " + entry.id());
                 if (!touches(section, graph, entry.node()))
                     throw new IllegalArgumentException("Entry boundary is not part of its section: " + entry.id());
                 seeds.add(new Seed(section.id(), entry));
@@ -50,7 +57,7 @@ public final class GeneratedRoutePlanner {
 
         List<Draft> drafts = new ArrayList<>();
         for (Seed seed : seeds) {
-            walk(graph, sections, sectionsAtNode, seed, seed.sectionId, seed.entry.node(),
+            walk(graph, sections, ownerByEdge, seed, seed.sectionId, seed.entry.node(),
                     new ArrayList<>(List.of(seed.sectionId)), new ArrayList<>(), drafts);
             if (drafts.size() > MAX_ROUTES) throw new IllegalArgumentException("Generated route count exceeds safety limit");
         }
@@ -62,7 +69,8 @@ public final class GeneratedRoutePlanner {
             for (int j = i + 1; j < drafts.size(); j++) {
                 Draft right = drafts.get(j);
                 boolean sharedSection = right.sectionIds.stream().anyMatch(leftSections::contains);
-                boolean sharedApproach = left.entry.approachEdge().equals(right.entry.approachEdge());
+                boolean sharedApproach = left.entry.node().equals(right.entry.node())
+                        && left.entry.approachEdge().equals(right.entry.approachEdge());
                 boolean incompatibleBranch = left.entry.id().equals(right.entry.id())
                         && !left.transitions.equals(right.transitions);
                 if (sharedSection || sharedApproach || incompatibleBranch) {
@@ -85,7 +93,7 @@ public final class GeneratedRoutePlanner {
     }
 
     private static void walk(RailGraphSnapshot graph, Map<String, SectionInput> sections,
-                             Map<RailNodeId, Set<String>> sectionsAtNode, Seed seed,
+                             Map<RailEdgeId, String> ownerByEdge, Seed seed,
                              String current, RailNodeId entryNode, List<String> path,
                              List<Transition> transitions, List<Draft> output) {
         List<Transition> outgoing = new ArrayList<>();
@@ -94,7 +102,13 @@ public final class GeneratedRoutePlanner {
             RailGraphEdge edge = graph.edge(id).orElseThrow();
             for (RailNodeId node : List.of(edge.first(), edge.second())) {
                 if (node.equals(entryNode)) continue;
-                for (String next : sectionsAtNode.getOrDefault(node, Set.of())) {
+                for (RailEdgeId connected : graph.connectedEdges(node)) {
+                    if (section.edges().contains(connected)) continue;
+                    String next = ownerByEdge.get(connected);
+                    if (next == null)
+                        throw new IllegalArgumentException("Connected rail is not assigned to a block section at " + node.value());
+                    if (!sections.containsKey(next))
+                        throw new IllegalArgumentException("Connected block section is disabled at " + node.value());
                     if (next.equals(current) || path.contains(next)) continue;
                     outgoing.add(new Transition(current, next, node));
                 }
@@ -125,7 +139,7 @@ public final class GeneratedRoutePlanner {
             nextPath.add(transition.toSection());
             List<Transition> nextTransitions = new ArrayList<>(transitions);
             nextTransitions.add(transition);
-            walk(graph, sections, sectionsAtNode, seed, transition.toSection(),
+            walk(graph, sections, ownerByEdge, seed, transition.toSection(),
                     transition.node(), nextPath, nextTransitions, output);
             if (output.size() > MAX_ROUTES) throw new IllegalArgumentException("Generated route count exceeds safety limit");
         }
