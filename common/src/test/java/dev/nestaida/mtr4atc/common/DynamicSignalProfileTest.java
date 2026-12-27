@@ -11,10 +11,10 @@ class DynamicSignalProfileTest {
                 new DistanceSignalBand(100, 10),
                 new DistanceSignalBand(250, 20)), 40, -1);
         assertEquals(10, profile.select(100));
-        assertEquals(20, profile.select(100.01));
+        assertEquals(20, profile.select(Math.nextUp(100.0)));
         assertEquals(20, profile.select(250));
         assertEquals(30, profile.select(500));
-        assertEquals(40, profile.select(500.01));
+        assertEquals(40, profile.select(Math.nextUp(500.0)));
     }
 
     @Test void unknownOrInvalidObservationUsesSafeValue() {
@@ -46,7 +46,13 @@ class DynamicSignalProfileTest {
                 List.of(new DistanceSignalBand(10, Integer.MIN_VALUE)),
                 Integer.MAX_VALUE, 0);
         assertEquals(Integer.MIN_VALUE, profile.select(10));
-        assertEquals(Integer.MAX_VALUE, profile.select(11));
+        assertEquals(Integer.MAX_VALUE, profile.select(Math.nextUp(10.0)));
         assertEquals(0, profile.select(Double.NaN));
+    }
+
+    @Test void rejectsInfiniteAndNonPositiveBandLimits() {
+        assertThrows(IllegalArgumentException.class, () -> new DistanceSignalBand(Double.POSITIVE_INFINITY, 1));
+        assertThrows(IllegalArgumentException.class, () -> new DistanceSignalBand(0, 1));
+        assertThrows(IllegalArgumentException.class, () -> new DistanceSignalBand(-1, 1));
     }
 }

@@ -60,7 +60,8 @@ Example:
 - `unknownSafeInt32`: fail-safe value when route or occupancy data is unavailable.
 - `maxDistance:value`: distance upper bound and signal integer. Up to 32 bands are accepted.
 - Bands are evaluated in ascending distance order. The greatest configured threshold determines the TSC search horizon.
-- The current adapter reports distance to the nearest occupied interval, not the leading consist ID. It does not directly expose MTR signal-reservation state. Opposing occupancy on the same physical route is conservatively treated as an obstruction.
+- The adapter uses TSC's two occupancy snapshots and the consist's own path segments. This TSC API does not expose the occupying consist ID, its direction, or signal-reservation state; the reported value is therefore the nearest occupied interval on the same physical path, not an exact leading-train distance. Opposing occupancy is conservatively treated as an obstruction.
+- Missing snapshots, gaps in path coverage, or an inability to inspect the full search horizon return `unknownSafeInt32`. `clearInt32` is used only when the complete configured horizon was inspected and no occupied interval was found.
 
 Terminal configuration is stored in its block entity. Only loaded chunks are registered; the mod never force-loads chunks to detect transponders.
 
@@ -140,9 +141,9 @@ Actions #412 passed shared tests, the no-forced-chunk-load check, the Fabric 1.2
 
 Remaining work:
 - Validate dynamic distance direction, branches, and boundary cases in a real test world.
-- Improve dynamic observations to account for TSC occupied intervals and signal-block state more precisely.
+- Exact same-direction leading-consist distance remains unsupported unless TSC exposes the occupying consist ID, direction, and signal-reservation state.
 - Select an isolated JavaScript runtime with enforceable resource limits for untrusted scripts.
 - Implement approved resource-pack manifest transfer, hash verification, and server-owned cache.
-- Fully remove legacy graph/section/route code and obsolete documentation.
+- Implement the isolated JavaScript runtime and approved resource-pack script transfer/cache.
 
 The active runtime is centered on manually placed terminals and uses MTR/TSC as the authority for vehicle/path observations. CI does not launch Minecraft.
