@@ -50,7 +50,8 @@ public final class VehicleSignalStateNetworking {
     }
 
     private static synchronized boolean allow(UUID playerId, long now) {
-        RATE_WINDOWS.entrySet().removeIf(entry -> now - entry.getValue().windowStartNanos > 60_000_000_000L);\n        if (!RATE_WINDOWS.containsKey(playerId) && RATE_WINDOWS.size() >= MAX_TRACKED_PLAYERS) return false;
+        RATE_WINDOWS.entrySet().removeIf(entry -> now - entry.getValue().windowStartNanos > 60_000_000_000L);
+        if (!RATE_WINDOWS.containsKey(playerId) && RATE_WINDOWS.size() >= MAX_TRACKED_PLAYERS) return false;
         RateWindow window = RATE_WINDOWS.computeIfAbsent(playerId, ignored -> new RateWindow(now, 0));
         if (now - window.windowStartNanos >= WINDOW_NANOS) {
             window.windowStartNanos = now;
