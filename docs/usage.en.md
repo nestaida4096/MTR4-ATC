@@ -117,6 +117,21 @@ Reload after editing:
 
 This JSON mapper is not a sandboxed JavaScript engine. Do not treat it as a facility for running untrusted scripts.
 
+## Resource-pack script transfer
+
+On client join, the mod offers assets/mtr4_atc/scripts/manifest.json and the declared scripts from the same selected resource pack to the server. The server accepts only an operator-approved exact (resource-pack ID, canonical manifest SHA-256) pair and independently verifies file sizes, per-file SHA-256 values, and the exact declared payload set. A client-supplied pack ID alone is never trusted.
+
+Operators can approve or revoke a manifest hash reported in the client log:
+
+```mcfunction
+/mtr4atc scriptpack approve <packId> <manifestSha256>
+/mtr4atc scriptpack revoke <packId> <manifestSha256>
+```
+
+Approvals are stored in config/mtr4-atc/approved-packs.json. Accepted files are copied into a server-owned SHA-256-keyed LRU cache and survive player disconnect. Limits: 16 KiB manifest, 128 files, 32 KiB per file, 1 MiB per upload, 8 MiB server cache, and one upload per player per 30 seconds.
+
+Transfer, approval, validation, and caching are implemented. Uploaded JavaScript is not executed yet. Execution remains disabled until the sandbox runtime is verified on its target runtime and a bounded worker is implemented.
+
 ## Public client API
 
 Other client mods can asynchronously request the latest server-accepted signal integer for an MTR runtime consist ID (`long`).
