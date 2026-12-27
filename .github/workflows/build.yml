@@ -28,18 +28,19 @@ jobs:
           gradle-version: '8.8'
       - name: Test shared ATC domain
         run: gradle :common:test
-      - name: Verify graph ATC paths never request or force-load chunks
+      - name: Verify active transponder path never requests or force-loads chunks
         shell: bash
         run: |
           files=(
-            fabric/src/main/java/dev/nestaida/mtr4atc/fabric/tsc/TscRailGraphBridge.java
-            fabric/src/main/java/dev/nestaida/mtr4atc/fabric/tsc/RailGraphSectionRuntime.java
-            fabric/src/main/java/dev/nestaida/mtr4atc/fabric/RailGraphSectionStore.java
+            fabric/src/main/java/dev/nestaida/mtr4atc/fabric/tsc/TscOccupancyDistance.java
             fabric/src/main/java/dev/nestaida/mtr4atc/fabric/tsc/VehicleSnapshotBridge.java
-            fabric/src/client/java/dev/nestaida/mtr4atc/fabric/client/RailGraphMapScreen.java
+            fabric/src/main/java/dev/nestaida/mtr4atc/fabric/TransponderRegistry.java
           )
-          if grep -nE '\.(getChunk|loadChunk|setChunkForced|forceLoad|prepareChunk|requestChunk|generateChunk)[[:space:]]*\(' "${files[@]}"; then
-            echo "Chunk-loading API detected in graph ATC path." >&2
+          for file in "${files[@]}"; do
+            test -f "$file" || { echo "Required active runtime file is missing: $file" >&2; exit 1; }
+          done
+          if grep -nE '\\.(getChunk|loadChunk|setChunkForced|forceLoad|prepareChunk|requestChunk|generateChunk)[[:space:]]*\\(' "${files[@]}"; then
+            echo "Chunk-loading API detected in active transponder runtime." >&2
             exit 1
           fi
       - name: Build Fabric 1.20.1 adapter
