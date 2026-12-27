@@ -52,10 +52,10 @@ public final class RailGraphSectionRuntime {
             BlockSectionId sectionId = geometry.sectionId();
             for (RailGraphSectionStore.EntryAnchor anchor : stored.entryAnchors) {
                 RailNodeId node = new RailNodeId(anchor.x, anchor.y, anchor.z);
-                if (!graph.nodes().contains(node) || anchor.externalConnections != 1) continue;
+                if (!graph.nodes().contains(node)) continue;
                 Set<RailEdgeId> selectedEdges = new HashSet<>();
                 for (String value : stored.edges) selectedEdges.add(RailEdgeId.parse(value));
-                Vec3 approach = externalApproachPoint(graph, selectedEdges, node);
+                Vec3 approach = externalApproachPoint(graph, selectedEdges, node, anchor.approachEdge);
                 if (approach == null) continue;
                 String routeId = routeId(stored.sectionId, anchor.transponderId);
                 BlockSectionId nextSection = nextSection(graph, stored, anchor, sectionByEdge);
@@ -157,10 +157,9 @@ public final class RailGraphSectionRuntime {
                 catch (IllegalArgumentException ignored) { }
             }
             for (RailGraphSectionStore.EntryAnchor anchor : section.entryAnchors) {
-                if (anchor.externalConnections != 1) continue;
                 RailNodeId node = new RailNodeId(anchor.x, anchor.y, anchor.z);
                 if (!graph.nodes().contains(node)) continue;
-                Vec3 approach = externalApproachPoint(graph, selected, node);
+                Vec3 approach = externalApproachPoint(graph, selected, node, anchor.approachEdge);
                 if (approach != null) positions.put(anchor.transponderId, approach);
             }
         }
@@ -183,9 +182,8 @@ public final class RailGraphSectionRuntime {
                 catch (IllegalArgumentException ignored) { }
             }
             for (RailGraphSectionStore.EntryAnchor anchor : section.entryAnchors) {
-                if (anchor.externalConnections != 1) continue;
                 RailNodeId node = new RailNodeId(anchor.x, anchor.y, anchor.z);
-                Vec3 approach = externalApproachPoint(graph, selected, node);
+                Vec3 approach = externalApproachPoint(graph, selected, node, anchor.approachEdge);
                 if (approach == null) continue;
                 directions.put(anchor.transponderId, new Vec3(anchor.x - approach.x(),
                         anchor.y - approach.y(), anchor.z - approach.z()));
@@ -211,14 +209,25 @@ public final class RailGraphSectionRuntime {
         return nextIds.size() == 1 ? new BlockSectionId(nextIds.iterator().next()) : null;
     }
 
-    private static Vec3 externalApproachPoint(RailGraphSnapshot graph, Set<RailEdgeId> selected, RailNodeId boundary) {
-        List<RailGraphEdge> external = graph.connectedEdges(boundary).stream()
-                .filter(id -> !selected.contains(id))
-                .map(id -> graph.edge(id).orElse(null))
-                .filter(Objects::nonNull)
-                .toList();
-        if (external.size() != 1) return null;
-        RailGraphEdge edge = external.get(0);
+    private static Vec3 externalApproachPoint(RailGraphSnapshot graph, Set<RailEdgeId> selected,
+                                               RailNodeId boundary, String approachEdgeValue) {
+        RailGraphEdge edge;
+        if (approachEdgeValue != null && !approachEdgeValue.isBlank()) {
+            RailEdgeId approachId;
+            try { approachId = RailEdgeId.parse(approachEdgeValue); }
+            catch (IllegalArgumentException exception) { return null; }
+            if (selected.contains(approachId) || !graph.connectedEdges(boundary).contains(approachId)) return null;
+            edge = graph.edge(approachId).orElse(null);
+            if (edge == null) return null;
+        } else {
+            List<RailGraphEdge> external = graph.connectedEdges(boundary).stream()
+                    .filter(id -> !selected.contains(id))
+                    .map(id -> graph.edge(id).orElse(null))
+                    .filter(Objects::nonNull)
+                    .toList();
+            if (external.size() != 1) return null;
+            edge = external.get(0);
+        }
         List<Vec3> points = new ArrayList<>(edge.geometry());
         if (points.size() < 2) return null;
         if (!edge.first().equals(boundary)) Collections.reverse(points);
