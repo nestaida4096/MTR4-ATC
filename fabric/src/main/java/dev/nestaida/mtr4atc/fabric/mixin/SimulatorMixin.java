@@ -14,6 +14,7 @@ public abstract class SimulatorMixin {
         Simulator previous = SimulatorContext.enter(simulator);
         try {
             original.call();
+            dev.nestaida.mtr4atc.fabric.tsc.VehicleSnapshotBridge.captureActiveVehicles(simulator);
         } finally {
             SimulatorContext.exit(previous);
         }
