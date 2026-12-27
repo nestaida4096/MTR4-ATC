@@ -24,6 +24,9 @@ public final class RailGraphMapScreen extends UiEngineScreen {
     private final List<String> mergePreviewSectionIds;
     private final AtcClientNetworking.Snapshot initialSnapshot;
     private boolean sourceSelectionInitialized;
+    private boolean sectionPreviewReady;
+    private long previewRevision = -1;
+    private List<String> previewSelection = List.of();
     private double scale = 5;
     private double centerX, centerZ;
     private boolean fitted;
@@ -85,6 +88,14 @@ public final class RailGraphMapScreen extends UiEngineScreen {
         AtcClientNetworking.listen(value -> {
             boolean hadGraph = snapshot.graphAvailable();
             snapshot = value;
+            sectionPreviewReady = value.status().startsWith("Preview:");
+            if (sectionPreviewReady) {
+                previewRevision = value.graphRevision();
+                previewSelection = List.copyOf(selected);
+            } else if (!value.status().startsWith("Loaded rail graph page.")) {
+                previewRevision = -1;
+                previewSelection = List.of();
+            }
             if (!sourceSelectionInitialized && sourceSectionId != null) {
                 sourceSelectionInitialized = true;
                 status = splitMode
@@ -143,6 +154,11 @@ public final class RailGraphMapScreen extends UiEngineScreen {
     }
 
     private void requestGraphPage() {
+        if (mergePreviewSectionIds.isEmpty()) {
+            sectionPreviewReady = false;
+            previewRevision = -1;
+            previewSelection = List.of();
+        }
         long now = System.nanoTime();
         if (now - lastPageRequestNanos < 150_000_000L) return;
         lastPageRequestNanos = now;
@@ -263,13 +279,19 @@ public final class RailGraphMapScreen extends UiEngineScreen {
                 if (!previewLabel.isBlank()) {
                     status = "プレビュー表示中です。進路編集画面へ戻ってください。";
                 } else if (selected.isEmpty()) status = "先に閉塞に含めるレールを選択してください。";
-                else if (sourceSectionId == null) {
+                else if (!sectionPreviewReady || previewRevision != snapshot.graphRevision()
+                        || !previewSelection.equals(List.copyOf(selected))) {
+                    sectionPreviewReady = false;
+                    status = "先に「適用前確認」で最新の地図・閉塞・進入地上子を確認してください。";
+                } else if (sourceSectionId == null) {
                     AtcClientNetworking.saveGraphSection(snapshot.graphRevision(), List.copyOf(selected));
-                    status = "閉塞をサーバーに保存しています...";
+                    sectionPreviewReady = false;
+                    status = "確認済み閉塞をサーバーに保存しています...";
                 } else {
                     AtcClientNetworking.manageGraphSections(splitMode ? 4 : 3, List.of(sourceSectionId),
                             false, snapshot.graphRevision(), List.copyOf(selected), "");
-                    status = splitMode ? "選択部分と残り部分の接続性を検証して分割しています..." : "閉塞を編集しています...";
+                    sectionPreviewReady = false;
+                    status = splitMode ? "確認済みの分割をサーバーで適用しています..." : "確認済みの閉塞編集を適用しています...";
                 }
                 return true;
             }
@@ -285,11 +307,12 @@ public final class RailGraphMapScreen extends UiEngineScreen {
             if (x >= 430 && x <= 500) {
                 if (selected.isEmpty()) status = "確認するレールを選択してください。";
                 else {
+                    sectionPreviewReady = false;
                     double radius = Math.max(width, height) / Math.max(0.25, scale) * 0.75;
                     AtcClientNetworking.previewGraphSection(snapshot.graphRevision(), List.copyOf(selected),
                             centerX, centerZ, Math.max(64, Math.min(4096, radius)),
                             sourceSectionId == null ? "" : sourceSectionId, splitMode);
-                    status = "接続性・境界地上子・方向をサーバーで確認しています...";
+                    status = "接続性・境界地上子・方向・重複をサーバーで確認しています...";
                 }
                 return true;
             }
@@ -309,6 +332,9 @@ public final class RailGraphMapScreen extends UiEngineScreen {
                 if (distance < nearestDistance) { nearestDistance = distance; nearest = edge; }
             }
             if (nearest != null) {
+                sectionPreviewReady = false;
+                previewRevision = -1;
+                previewSelection = List.of();
                 if (selected.contains(nearest.id())) selected.remove(nearest.id());
                 else if (selected.size() >= 8192) {
                     status = "1つの閉塞に選択できるレールは最大8192本です。";
