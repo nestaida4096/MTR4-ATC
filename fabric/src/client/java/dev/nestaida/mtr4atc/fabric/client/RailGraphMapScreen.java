@@ -213,10 +213,10 @@ public final class RailGraphMapScreen extends UiEngineScreen {
         if (y >= 5 && y <= 28 && button == 0) {
             if (x >= 8 && x <= 76) { fitGraph(); requestGraphPage(); return true; }
             if (x >= 82 && x <= 174) {
-                if (selected.isEmpty()) status = "先に閉塞に含めるレールを選択してください。";
-                else if (!previewLabel.isBlank()) {
+                if (!previewLabel.isBlank()) {
                     status = "プレビュー表示中です。進路編集画面へ戻ってください。";
-                } else if (sourceSectionId == null) {
+                } else if (selected.isEmpty()) status = "先に閉塞に含めるレールを選択してください。";
+                else if (sourceSectionId == null) {
                     AtcClientNetworking.saveGraphSection(snapshot.graphRevision(), List.copyOf(selected));
                     status = "閉塞をサーバーに保存しています...";
                 } else {
