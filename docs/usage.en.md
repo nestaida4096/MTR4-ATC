@@ -76,7 +76,7 @@ Operators do not assemble routes manually. When enabled block sections are saved
 - Route IDs are deterministic from dimension and topology. Operators never type internal IDs.
 - Direction-specific virtual entry transponders are assigned automatically. Each alternative from a shared approach receives its own trigger ID.
 - Routes sharing protected sections or physical approach resources are automatically marked as conflicting. Alternatives from the same physical entry start disabled; enable exactly one alternative to prevent overlapping triggers from attempting to reserve different branches. Switching is blocked while any sibling alternative holds a reservation.
-- Missing, stale or inconsistent graph data never produces guessed active routes; generation fails closed.
+- Place branch points at block boundaries. If a branch is embedded inside one block, the planner refuses to guess a path and fails closed until the block is split at that branch. Missing, stale or inconsistent graph data also prevents activation.
 
 The **Route management** screen is a monitor for generated routes. It shows meaningful block labels, travel order, route readiness and conflict counts. Selecting a route highlights its path, entry trigger and conflicting sections on the map. Operators can enable or disable a route while it is not reserved. Raw route topology is not manually authored.
 

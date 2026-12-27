@@ -704,6 +704,7 @@ public final class AtcConfigurationNetworking {
             route.sections.forEach(id -> out.writeString(id, 128));
             out.writeVarInt(route.conflicts.size());
             route.conflicts.forEach(id -> out.writeString(id, 128));
+            out.writeVarInt(0);
         }
         for (var route : generatedRoutes) {
             if (writtenRoutes++ >= 256) break;
@@ -719,11 +720,32 @@ public final class AtcConfigurationNetworking {
             out.writeBoolean(ready);
             out.writeString(route.transponderId(), 128);
             out.writeString(protectedId, 128);
-            out.writeBoolean(false);
+            out.writeBoolean(route.lookAheadSection() != null);
+            if (route.lookAheadSection() != null) out.writeString(route.lookAheadSection(), 128);
             out.writeVarInt(route.sectionIds().size());
             route.sectionIds().forEach(id -> out.writeString(id, 128));
-            out.writeVarInt(route.conflictingRouteIds().size());
-            route.conflictingRouteIds().forEach(id -> out.writeString(id, 128));
+            List<String> generatedConflicts = route.conflictingRouteIds().stream().sorted().limit(128).toList();
+            out.writeVarInt(generatedConflicts.size());
+            generatedConflicts.forEach(id -> out.writeString(id, 128));
+            List<DirectionArrowData> arrows = new ArrayList<>();
+            for (int index = 0; index < route.sectionIds().size(); index++) {
+                RailNodeId startNode = index == 0 ? route.entryNode()
+                        : route.transitions().get(index - 1).node();
+                RailNodeId endNode = index < route.transitions().size()
+                        ? route.transitions().get(index).node() : route.exitNode();
+                if (startNode != null && endNode != null && !startNode.equals(endNode))
+                    arrows.add(new DirectionArrowData(route.sectionIds().get(index),
+                            startNode.x() + 0.5, startNode.z() + 0.5,
+                            endNode.x() + 0.5, endNode.z() + 0.5));
+            }
+            out.writeVarInt(arrows.size());
+            for (DirectionArrowData arrow : arrows) {
+                out.writeString(arrow.sectionId(), 128);
+                out.writeDouble(arrow.startX());
+                out.writeDouble(arrow.startZ());
+                out.writeDouble(arrow.endX());
+                out.writeDouble(arrow.endZ());
+            }
         }
         java.util.Map<String, String> sectionOwnerByEdge = new java.util.HashMap<>();
         List<RailGraphSectionStore.Section> graphSections;
@@ -815,6 +837,8 @@ public final class AtcConfigurationNetworking {
         }
         return best;
     }
+
+    private record DirectionArrowData(String sectionId, double startX, double startZ, double endX, double endZ) {}
 
     private record TransponderEntry(String id, BlockPos pos, int fallback, boolean virtual,
                                     boolean directional, boolean preview, Vec3 direction) {

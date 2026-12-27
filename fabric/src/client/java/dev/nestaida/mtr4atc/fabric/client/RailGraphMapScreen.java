@@ -23,6 +23,7 @@ public final class RailGraphMapScreen extends UiEngineScreen {
     private final Screen returnScreen;
     private final List<String> mergePreviewSectionIds;
     private final AtcClientNetworking.Snapshot initialSnapshot;
+    private List<AtcClientNetworking.DirectionArrow> previewDirectionArrows = List.of();
     private boolean sourceSelectionInitialized;
     private boolean sectionPreviewReady;
     private long previewRevision = -1;
@@ -55,6 +56,13 @@ public final class RailGraphMapScreen extends UiEngineScreen {
     public RailGraphMapScreen(Set<String> routeSections, Set<String> conflictSections,
                               String transponderId, String previewLabel, Screen returnScreen) {
         this(null, false, routeSections, conflictSections, transponderId, previewLabel, returnScreen, List.of(), null);
+    }
+
+    public RailGraphMapScreen(Set<String> routeSections, Set<String> conflictSections,
+                              String transponderId, String previewLabel, Screen returnScreen,
+                              List<AtcClientNetworking.DirectionArrow> directionArrows) {
+        this(routeSections, conflictSections, transponderId, previewLabel, returnScreen);
+        this.previewDirectionArrows = directionArrows == null ? List.of() : List.copyOf(directionArrows);
     }
 
     public RailGraphMapScreen(List<String> mergePreviewSectionIds,
@@ -180,7 +188,7 @@ public final class RailGraphMapScreen extends UiEngineScreen {
         super.render(context, mouseX, mouseY, delta);
         context.fill(0, 0, width, height, 0xFF101820);
         context.fill(8, 34, width - 8, height - 34, 0xFF17232D);
-        context.drawText(textRenderer, "赤=分岐 / 黄=端点候補 / 緑=有効閉塞 / 橙=選択 / 水色=閉塞プレビュー / 紫=進路 / 桃=競合",
+        context.drawText(textRenderer, "赤=分岐 / 黄=端点候補 / 緑=有効閉塞 / 橙=選択 / 水色=閉塞プレビュー / 紫=進路 / 紫矢印=進路方向 / 桃=競合",
                 12, 32, 0xFFE6EDF3, true);
         if (snapshot.graphAvailable()) {
             for (AtcClientNetworking.GraphEdge edge : snapshot.graphEdges()) {
@@ -217,6 +225,7 @@ public final class RailGraphMapScreen extends UiEngineScreen {
         context.drawText(textRenderer, "適用前確認", 437, 12, 0xFFFFFFFF, true);
         context.drawText(textRenderer, "選択: " + selected.size() + " レール / revision " + snapshot.graphRevision(),
                 510, 12, 0xFFE6EDF3, true);
+        drawRouteDirectionArrows(context);
         for (AtcClientNetworking.Transponder transponder : snapshot.transponders()) {
             if (!transponder.virtual()) continue;
             double x = screenX(transponder.pos().getX() + 0.5), y = screenY(transponder.pos().getZ() + 0.5);
@@ -243,6 +252,70 @@ public final class RailGraphMapScreen extends UiEngineScreen {
             context.drawText(textRenderer, "表示上限です。地図を移動して別の範囲を取得してください。",
                     12, 38, 0xFFFFD27A, true);
         }
+    }
+
+    private void drawRouteDirectionArrows(DrawContext context) {
+        for (AtcClientNetworking.DirectionArrow arrow : previewDirectionArrows) {
+            double targetX = (arrow.startX() + arrow.endX()) * 0.5;
+            double targetZ = (arrow.startZ() + arrow.endZ()) * 0.5;
+            AtcClientNetworking.GraphEdge bestEdge = null;
+            double bestDistance = Double.POSITIVE_INFINITY;
+            double bestX = 0, bestZ = 0, bestDx = 0, bestDz = 0;
+            for (AtcClientNetworking.GraphEdge edge : snapshot.graphEdges()) {
+                if (!edge.sectionId().equals(arrow.sectionId()) || edge.points().size() < 2) continue;
+                double direct = squaredDistance(edge.firstX(), edge.firstZ(), arrow.startX(), arrow.startZ())
+                        + squaredDistance(edge.secondX(), edge.secondZ(), arrow.endX(), arrow.endZ());
+                double reverse = squaredDistance(edge.firstX(), edge.firstZ(), arrow.endX(), arrow.endZ())
+                        + squaredDistance(edge.secondX(), edge.secondZ(), arrow.startX(), arrow.startZ());
+                boolean firstToSecond = direct <= reverse;
+                AtcClientNetworking.MapPoint firstPoint = edge.points().get(0);
+                boolean geometryFirstToSecond =
+                        squaredDistance(firstPoint.x(), firstPoint.z(), edge.firstX(), edge.firstZ())
+                                <= squaredDistance(firstPoint.x(), firstPoint.z(), edge.secondX(), edge.secondZ());
+                boolean forward = firstToSecond == geometryFirstToSecond;
+                for (int i = 1; i < edge.points().size(); i++) {
+                    AtcClientNetworking.MapPoint a = edge.points().get(i - 1);
+                    AtcClientNetworking.MapPoint b = edge.points().get(i);
+                    double dx = b.x() - a.x(), dz = b.z() - a.z();
+                    double lengthSquared = dx * dx + dz * dz;
+                    double t = lengthSquared < 1.0E-12 ? 0 : Math.max(0, Math.min(1,
+                            ((targetX - a.x()) * dx + (targetZ - a.z()) * dz) / lengthSquared));
+                    double px = a.x() + t * dx, pz = a.z() + t * dz;
+                    double distance = squaredDistance(px, pz, targetX, targetZ);
+                    if (distance < bestDistance) {
+                        bestDistance = distance;
+                        bestEdge = edge;
+                        bestX = px;
+                        bestZ = pz;
+                        bestDx = forward ? dx : -dx;
+                        bestDz = forward ? dz : -dz;
+                    }
+                }
+            }
+            if (bestEdge == null) continue;
+            double magnitude = Math.hypot(bestDx, bestDz);
+            if (magnitude < 1.0E-9) continue;
+            double ux = bestDx / magnitude, uz = bestDz / magnitude;
+            double length = Math.min(16, Math.max(7, scale * 2.5));
+            double cx = screenX(bestX), cy = screenY(bestZ);
+            double tipX = screenX(bestX + ux * length * 0.5);
+            double tipY = screenY(bestZ + uz * length * 0.5);
+            double tailX = screenX(bestX - ux * length * 0.5);
+            double tailY = screenY(bestZ - uz * length * 0.5);
+            drawSegment(context, tailX, tailY, tipX, tipY, 0xFFD7A8FF);
+            double px = -uz, pz = ux;
+            drawSegment(context, tipX, tipY,
+                    screenX(bestX + ux * length * 0.5 - ux * 4 + px * 3),
+                    screenY(bestZ + uz * length * 0.5 - uz * 4 + pz * 3), 0xFFD7A8FF);
+            drawSegment(context, tipX, tipY,
+                    screenX(bestX + ux * length * 0.5 - ux * 4 - px * 3),
+                    screenY(bestZ + uz * length * 0.5 - uz * 4 - pz * 3), 0xFFD7A8FF);
+        }
+    }
+
+    private static double squaredDistance(double ax, double az, double bx, double bz) {
+        double dx = ax - bx, dz = az - bz;
+        return dx * dx + dz * dz;
     }
 
     private void drawNode(DrawContext context, double worldX, double worldZ, int degree) {

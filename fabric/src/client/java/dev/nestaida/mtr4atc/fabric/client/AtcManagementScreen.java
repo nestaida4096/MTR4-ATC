@@ -29,6 +29,8 @@ public final class AtcManagementScreen extends UiEngineScreen {
                 UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 18));
         root.add(node(UiNode.Kind.LABEL, "branch-hint", "同じ進入方向からの分岐候補は、安全のため1候補だけ有効化できます。",
                 UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 18));
+        root.add(node(UiNode.Kind.LABEL, "branch-hint", "同じ進入方向からの分岐候補は、安全のため1候補だけ有効化できます。",
+                UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 18));
         root.add(node(UiNode.Kind.SELECT, "route-select", "進路を選択してください",
                 UiNode.Sizing.FILL, 0, UiNode.Sizing.FILL, 0));
         root.add(node(UiNode.Kind.LABEL, "route-details", "進路情報を取得しています。",
@@ -163,7 +165,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
         if (route.nextSection() != null) highlightedSections.add(route.nextSection());
         MinecraftClient.getInstance().setScreen(new RailGraphMapScreen(
                 Set.copyOf(highlightedSections), Set.copyOf(conflictSections),
-                route.transponderId(), routeLabel(route), this));
+                route.transponderId(), routeLabel(route), this, route.directionArrows()));
     }
 
     @Override

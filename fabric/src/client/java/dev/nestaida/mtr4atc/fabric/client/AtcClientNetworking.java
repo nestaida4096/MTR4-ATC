@@ -180,7 +180,13 @@ public final class AtcClientNetworking {
             int conflictCount = bounded(buf.readVarInt(), 0, 128);
             List<String> conflicts = new ArrayList<>();
             for (int j = 0; j < conflictCount; j++) conflicts.add(buf.readString(128));
-            routes.add(new Route(id, enabled, ready, transponder, protectedSection, next, routeSections, conflicts));
+            int arrowCount = bounded(buf.readVarInt(), 0, 128);
+            List<DirectionArrow> arrows = new ArrayList<>();
+            for (int j = 0; j < arrowCount; j++)
+                arrows.add(new DirectionArrow(buf.readString(128), buf.readDouble(), buf.readDouble(),
+                        buf.readDouble(), buf.readDouble()));
+            routes.add(new Route(id, enabled, ready, transponder, protectedSection, next,
+                    routeSections, conflicts, arrows));
         }
         boolean graphAvailable = buf.readBoolean();
         long graphRevision = -1;
@@ -238,7 +244,8 @@ public final class AtcClientNetworking {
                               boolean directional, boolean preview,
                               double directionX, double directionY, double directionZ) {}
     public record Route(String id, boolean enabled, boolean ready, String transponderId, String protectedSection, String nextSection,
-                        List<String> sections, List<String> conflicts) {}
+                        List<String> sections, List<String> conflicts, List<DirectionArrow> directionArrows) {}
+    public record DirectionArrow(String sectionId, double startX, double startZ, double endX, double endZ) {}
     public record MapPoint(double x, double z) {}
     public record GraphEdge(String id, List<MapPoint> points, String sectionId,
                             double firstX, double firstZ, int firstDegree,

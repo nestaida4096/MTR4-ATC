@@ -126,7 +126,8 @@ public final class RailGraphSectionRuntime {
             }
             Set<BlockSectionId> reservedSections = new HashSet<>();
             for (String sectionId : generated.sectionIds()) reservedSections.add(new BlockSectionId(sectionId));
-            String routeSignature = String.join(">", generated.sectionIds()) + "|" + generated.transitions();
+            String routeSignature = String.join(">", generated.sectionIds()) + "|" + generated.transitions()
+                    + "|exit=" + generated.exitNode() + "|lookahead=" + generated.lookAheadSection();
             boolean configured = routes.isConfigured(routeId);
             String previousSignature = ROUTE_SIGNATURES.get(routeId);
             if (configured && previousSignature != null && !previousSignature.equals(routeSignature)) {
@@ -139,9 +140,11 @@ public final class RailGraphSectionRuntime {
             }
             if (!configured) {
                 try {
+                    BlockSectionId lookAhead = generated.lookAheadSection() == null
+                            ? null : new BlockSectionId(generated.lookAheadSection());
                     routes.register(transponderId,
                             new GroundRoute(routeId, reservedSections, generated.conflictingRouteIds()),
-                            protectedSection, null,
+                            protectedSection, lookAhead,
                             new SignalOutputTable(Map.of(
                                     SignalAspect.STOP, new SignalValue(0),
                                     SignalAspect.CAUTION, new SignalValue(1),

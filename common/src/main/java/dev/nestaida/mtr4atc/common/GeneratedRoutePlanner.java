@@ -71,9 +71,11 @@ public final class GeneratedRoutePlanner {
                 boolean sharedSection = right.sectionIds.stream().anyMatch(leftSections::contains);
                 boolean sharedApproach = left.entry.node().equals(right.entry.node())
                         && left.entry.approachEdge().equals(right.entry.approachEdge());
-                boolean incompatibleBranch = left.entry.id().equals(right.entry.id())
-                        && !left.transitions.equals(right.transitions);
-                if (sharedSection || sharedApproach || incompatibleBranch) {
+                boolean sharedExit = left.exitNode != null && left.exitNode.equals(right.exitNode);
+                boolean sharedLookAhead = left.lookAheadSection != null
+                        && left.lookAheadSection.equals(right.lookAheadSection);
+                boolean incompatibleBranch = incompatibleMovements(left, right);
+                if (sharedSection || sharedApproach || sharedExit || sharedLookAhead || incompatibleBranch) {
                     conflicts.computeIfAbsent(left.id, ignored -> new TreeSet<>()).add(right.id);
                     conflicts.computeIfAbsent(right.id, ignored -> new TreeSet<>()).add(left.id);
                 }
@@ -92,24 +94,49 @@ public final class GeneratedRoutePlanner {
         return List.copyOf(result);
     }
 
+    private static boolean incompatibleMovements(Draft left, Draft right) {
+        if (left.entry.id().equals(right.entry.id()) && !left.transitions.equals(right.transitions)) return true;
+        for (Transition a : left.transitions) {
+            for (Transition b : right.transitions) {
+                if (a.fromSection().equals(b.fromSection()) && a.node().equals(b.node())
+                        && !a.toSection().equals(b.toSection())) return true;
+            }
+        }
+        return false;
+    }
+
     private static void walk(RailGraphSnapshot graph, Map<String, SectionInput> sections,
                              Map<RailEdgeId, String> ownerByEdge, Seed seed,
                              String current, RailNodeId entryNode, List<String> path,
                              List<Transition> transitions, List<Draft> output) {
         List<Transition> outgoing = new ArrayList<>();
+        List<RailNodeId> loopClosures = new ArrayList<>();
         SectionInput section = sections.get(current);
         for (RailEdgeId id : section.edges()) {
             RailGraphEdge edge = graph.edge(id).orElseThrow();
             for (RailNodeId node : List.of(edge.first(), edge.second())) {
                 if (node.equals(entryNode)) continue;
+                long sameSectionEdges = graph.connectedEdges(node).stream()
+                        .filter(section.edges()::contains).count();
+                if (graph.nodeDegree(node) >= 3 && sameSectionEdges > 1)
+                    throw new IllegalArgumentException("Branch lies inside one block section; split the block at the branch node: " + current);
+                Set<RailEdgeId> knownApproaches = new HashSet<>();
+                for (EntryInput entry : section.entries()) {
+                    if (entry.node().equals(node)) knownApproaches.add(entry.approachEdge());
+                }
                 for (RailEdgeId connected : graph.connectedEdges(node)) {
                     if (section.edges().contains(connected)) continue;
                     String next = ownerByEdge.get(connected);
+                    if (next == null && knownApproaches.contains(connected)) continue;
                     if (next == null)
                         throw new IllegalArgumentException("Connected rail is not assigned to a block section at " + node.value());
                     if (!sections.containsKey(next))
                         throw new IllegalArgumentException("Connected block section is disabled at " + node.value());
-                    if (next.equals(current) || path.contains(next)) continue;
+                    if (next.equals(current)) continue;
+                    if (path.contains(next)) {
+                        loopClosures.add(node);
+                        continue;
+                    }
                     outgoing.add(new Transition(current, next, node));
                 }
             }
@@ -117,11 +144,17 @@ public final class GeneratedRoutePlanner {
         outgoing = outgoing.stream().distinct()
                 .sorted(Comparator.comparing(Transition::node)
                         .thenComparing(Transition::toSection)).toList();
+        loopClosures = loopClosures.stream().distinct().sorted().toList();
+        if (loopClosures.size() > 1)
+            throw new IllegalArgumentException("Route has multiple loop exits and is ambiguous: " + current);
+
+        if (!loopClosures.isEmpty())
+            addDraft(graph, seed, path, transitions, loopClosures.get(0), null, output);
 
         if (path.size() >= MAX_ROUTE_SECTIONS) {
-            if (outgoing.isEmpty()) {
+            if (outgoing.isEmpty() && loopClosures.isEmpty())
                 addDraft(graph, seed, path, transitions, terminalExitNode(graph, section, entryNode), null, output);
-            } else {
+            else {
                 for (Transition transition : outgoing) {
                     List<Transition> branch = new ArrayList<>(transitions);
                     branch.add(transition);
@@ -131,7 +164,8 @@ public final class GeneratedRoutePlanner {
             return;
         }
         if (outgoing.isEmpty()) {
-            addDraft(graph, seed, path, transitions, terminalExitNode(graph, section, entryNode), null, output);
+            if (loopClosures.isEmpty())
+                addDraft(graph, seed, path, transitions, terminalExitNode(graph, section, entryNode), null, output);
             return;
         }
         for (Transition transition : outgoing) {
@@ -146,14 +180,23 @@ public final class GeneratedRoutePlanner {
     }
 
     private static RailNodeId terminalExitNode(RailGraphSnapshot graph, SectionInput section, RailNodeId entryNode) {
+        Set<RailNodeId> nodes = new TreeSet<>();
         Set<RailNodeId> deadEnds = new TreeSet<>();
         for (RailEdgeId id : section.edges()) {
             RailGraphEdge edge = graph.edge(id).orElseThrow();
             for (RailNodeId node : List.of(edge.first(), edge.second())) {
+                nodes.add(node);
                 if (!node.equals(entryNode) && graph.nodeDegree(node) == 1) deadEnds.add(node);
             }
         }
-        return deadEnds.size() == 1 ? deadEnds.iterator().next() : null;
+        if (deadEnds.size() > 1)
+            throw new IllegalArgumentException("Block section has multiple unselected exits: " + section.id());
+        if (deadEnds.size() == 1) return deadEnds.iterator().next();
+        if (nodes.contains(entryNode) && nodes.stream().allMatch(node -> graph.nodeDegree(node) == 2))
+            return entryNode;
+        if (nodes.stream().anyMatch(node -> graph.nodeDegree(node) > 2))
+            throw new IllegalArgumentException("Branch lies inside one block section; split the block at the branch node: " + section.id());
+        return null;
     }
 
     private static void addDraft(RailGraphSnapshot graph, Seed seed, List<String> path,
