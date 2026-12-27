@@ -7,6 +7,7 @@ import dev.nestaida.mtr4atc.common.RailGraphEdge;
 import dev.nestaida.mtr4atc.common.RailGraphSectionPlan;
 import dev.nestaida.mtr4atc.common.RailGraphSectionPlanner;
 import dev.nestaida.mtr4atc.common.RailGraphSnapshot;
+import dev.nestaida.mtr4atc.common.RailNodeId;
 import dev.nestaida.mtr4atc.common.SectionVolume;
 import dev.nestaida.mtr4atc.common.TransponderVolume;
 import dev.nestaida.mtr4atc.common.Vec3;
@@ -62,28 +63,7 @@ public final class AtcConfigurationNetworking {
                 graphRevision = buf.readLong();
                 int edgeCount = bounded(buf.readVarInt(), 1, 8192, "graph edge count");
                 for (int i = 0; i < edgeCount; i++) conflicts.add(buf.readString(256));
-                if (action == 10) {
-                RailGraphSnapshot graph = currentGraph(dimension, graphRevision);
-                Set<String> ids = new java.util.LinkedHashSet<>(sectionOperationIds);
-                if (ids.size() != sectionOperationIds.size() || ids.size() < 2)
-                    throw new IOException("Select at least two unique sections to merge.");
-                List<RailGraphSectionStore.Section> saved = RailGraphSectionStore.list(dimension);
-                List<String> edges = new ArrayList<>();
-                for (String id : ids) {
-                    requireSectionMutable(dimension, id, saved, true);
-                    RailGraphSectionStore.Section section = saved.stream()
-                            .filter(value -> value.sectionId.equals(id)).findFirst()
-                            .orElseThrow(() -> new IOException("A selected section no longer exists."));
-                    edges.addAll(section.edges);
-                }
-                RailGraphSectionPlan mergePreview = plan(graph, edges);
-                RailGraphSectionStore.validatePlan(mergePreview, ids);
-                sendSnapshot(player, "Merge preview: " + mergePreview.edges().size() + " rails, "
-                        + mergePreview.entryAnchors().size() + " directional virtual entries.",
-                        pageCenterX, pageCenterZ, pageRadius, sectionEnabled, List.of(mergePreview));
-                return;
-            }
-            if (action == 8) {
+                if (action == 8) {
                     pageCenterX = buf.readDouble();
                     pageCenterZ = buf.readDouble();
                     pageRadius = buf.readDouble();
@@ -700,7 +680,7 @@ public final class AtcConfigurationNetworking {
             List<RailGraphEdge> visibleEdges;
             boolean truncated;
             if (overview) {
-                List<RailGraphEdge> allEdges = graph.edges();
+                List<RailGraphEdge> allEdges = new ArrayList<>(graph.edges());
                 int stride = Math.max(1, (int) Math.ceil((double) allEdges.size() / 4096));
                 List<RailGraphEdge> sample = new ArrayList<>();
                 for (int i = 0; i < allEdges.size() && sample.size() < 4096; i += stride) sample.add(allEdges.get(i));
