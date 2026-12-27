@@ -45,7 +45,7 @@ jobs:
       - name: Build Fabric 1.20.1 adapter
         run: gradle :fabric:build
       - name: Inspect exact MTR and embedded TSC binaries
-        run: gradle :fabric:inspectMtrBinary
+        run: gradle :fabric:inspectTscOccupancyBytecode
       - name: Upload production Fabric mod JAR
         uses: actions/upload-artifact@v4
         with:

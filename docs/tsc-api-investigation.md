@@ -6,7 +6,7 @@ Date: 2026-12-26
 
 The selected runtime artifact is MTR 4.0.5 Fabric / Minecraft 1.20.1 (Modrinth version `5cxaj3g8`). The public MTR 4.0.5 source snapshot inspected here is commit `739dba4488fd17aaee9a601276387e315876f39e`; its `gradle.properties` targets Minecraft 1.20.4, so it is a source reference and not proof that the 1.20.1 jar is binary-identical.
 
-That MTR source declares `org.mtr:Transport-Simulation-Core:0.0.1` as a shaded dependency. The TSC repository commit `f297074033ee752950d4f2d31b8aa18ce5864c10` is a source snapshot whose `gradle.properties` still declares version `0.0.1`. It is therefore the closest public source match found for the dependency coordinate. The exact resolved Maven jar used by Modrinth's 1.20.1 artifact has not yet been downloaded or hashed; conclusions below are source-verified against that 0.0.1 snapshot, not binary-verified against the target artifact.
+That MTR source declares `org.mtr:Transport-Simulation-Core:0.0.1` as a shaded dependency. The TSC repository commit `f297074033ee752950d4f2d31b8aa18ce5864c10` is a source snapshot whose `gradle.properties` still declares version `0.0.1`. It is therefore the closest public source match found for the dependency coordinate. The exact MTR 4.0.5 Fabric 1.20.1 artifact resolved by the project has now been inspected in Actions #407. Its embedded TSC classes are present and report class-file major 52 (Java 8), clearing the Java 17 bytecode compatibility concern for this resolved artifact. The workflow records the artifact SHA-256 and exact API signatures; this does not imply that every MTR 4.0.5 distribution uses identical bytes.
 
 ## Relevant API
 
@@ -31,12 +31,25 @@ That MTR source declares `org.mtr:Transport-Simulation-Core:0.0.1` as a shaded d
 
 - `Vehicle` extends the generated vehicle schema, which in turn inherits the ID-bearing data model. `getId()` returns the runtime vehicle/consist instance ID.
 - `Vehicle.vehicleExtraData` is public.
-- `Vehicle.getIsOnRoute()`, `getReversed()`, `isMoving()`, `getHeadPositionAndTiltAngle()`, and `getVehicleCarsAndPositions()` are public.
-- `VehicleExtraData.immutableVehicleCars` is a public immutable list.
+- `Vehicle.getIsOnRoute()`, `getReversed()`, `isMoving()`, `getHeadPosition()`, and `getVehicleCarsAndPositions()` are public in the resolved binary. `Vehicle.simulate(...)` receives the live vehicle-position maps used by TSC's occupancy checks.
+- `VehicleExtraData.immutableVehicleCars` and `immutablePath` are public immutable lists.
 - `VehicleCar.getVehicleId()` returns the resource-pack vehicle ID for an individual car.
 - `getHeadPositionAndTiltAngle()` returns a position vector and tilt angle. `getVehicleCarsAndPositions()` returns per-car bogie positions, which can be copied into immutable primitive snapshots for spatial checks.
 - The runtime consist ID and each car's resource-pack ID are distinct identities and must remain distinct in the addon model.
 - The consist's `reversed` state must be considered when selecting the leading car. A fixed array index is not always the leading car in the current travel direction.
+
+## Exact occupancy data structures (resolved MTR 4.0.5 binary)
+
+Actions #407 confirmed these signatures in the actual resolved artifact:
+
+- `VehiclePosition` stores private blocked-segment entries and exposes `addSegment(double, double, long)` and `getClosestOverlap(double, double, boolean, long)`.
+- The live occupancy index passed to `Vehicle.simulate(...)` is nested: `Position -> Position -> VehiclePosition`, held in an `ObjectArrayList` for the simulation pass.
+- `Position` exposes block coordinates through `getX()`, `getY()`, and `getZ()`.
+- `PathData` exposes `getRail()`, `getStartDistance()`, `getEndDistance()`, `isSameRail(...)`, `isOppositeRail(...)`, ordered endpoints, `isSignalBlocked(...)`, and `getSignalColors()`.
+- The exact meaning of the `long` argument and returned distance from `getClosestOverlap` must be read from bytecode before use. Do not assume the argument is a consist ID or the result an absolute distance.
+- `Vehicle.railBlockedDistance(...)` is the internal reference implementation consuming the same maps, but it returns only a distance and does not directly expose the blocking consist ID.
+
+The follow-up CI task `inspectTscOccupancyBytecode` dumps the method bodies for `VehiclePosition` and `Vehicle` so the adapter can interpret TSC's existing occupancy data without a parallel tracker.
 
 ## Recommended server-authoritative hook
 
@@ -59,16 +72,16 @@ All changes to TSC vehicle state must be marshalled through the owning `Simulato
 
 The remaining design detail is how to obtain the owning `Simulator` safely. TSC `Main.simulators` and MTR `Init.main` are private. Candidates are an accessor to the vehicle's inherited `data` reference (after confirming the exact superclass field in the resolved jar), or a small registry populated/cleared by Mixin hooks on `Simulator` construction and shutdown. Prefer the former if the exact jar permits a stable accessor.
 
-## Compatibility blocker: Java bytecode
+## Compatibility check: Java bytecode
 
 The TSC source snapshot `f2970740` still declares version `0.0.1`, but its Gradle build uses a Java 21 toolchain. The inspected MTR build helper selects Java 17 for Minecraft 1.20.1. This is a compatibility warning: if the actual resolved TSC 0.0.1 jar was built from that source configuration, Java 17 cannot load its Java 21 bytecode.
 
-The exact Modrinth 1.20.1 jar and the exact resolved TSC 0.0.1 jar still need to be inspected for:
+The resolved Modrinth 1.20.1 jar was inspected in Actions #407. The checks include:
 - SHA-256 and manifest/dependency metadata;
 - TSC class-file major version (Java 17 = 61; Java 21 = 65);
 - presence of the API signatures listed above.
 
-Do not claim Java 17 runtime compatibility or implement the production adapter until this check is complete. If the target TSC jar is class-file version 65, the project must either raise its runtime baseline to Java 21 or use a compatible MTR/TSC artifact; it must not silently package a Java 21 dependency into a Java 17 mod.
+Do not infer compatibility for a different MTR artifact from this result. Re-run the binary inspection whenever the MTR dependency coordinate changes.
 
 ## Decision
 
