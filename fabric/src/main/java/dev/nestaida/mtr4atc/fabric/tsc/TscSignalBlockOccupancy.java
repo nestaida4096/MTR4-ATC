@@ -82,10 +82,10 @@ public final class TscSignalBlockOccupancy {
                         pathData.reversePositions, vehicle.getId());
                 if (overlap == -1) continue;
                 if (!Double.isFinite(overlap) || overlap < 0 || overlap > segmentEnd - segmentStart + EPSILON) return -1;
-                if (blockOrdinal < 0) return -1;
+                if (blockOrdinal < 0 || activeColors == null) return -1;
                 return blockOrdinal;
             }
         }
-        return -1;
+        return blockOrdinal >= maximumBlocks ? Integer.MAX_VALUE : -1;
     }
 }
