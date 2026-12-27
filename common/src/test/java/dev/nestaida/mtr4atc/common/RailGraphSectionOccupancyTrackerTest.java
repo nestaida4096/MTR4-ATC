@@ -108,6 +108,31 @@ class RailGraphSectionOccupancyTrackerTest {
     }
 
     @Test
+    void offRouteSnapshotCannotReleaseOccupancyWhileGraphIsUnavailable() {
+        RailNodeId first = new RailNodeId(0, 0, 0);
+        RailNodeId second = new RailNodeId(10, 0, 0);
+        RailGraphEdge edge = new RailGraphEdge(RailEdgeId.of(first, second), first, second,
+                false, false, false, List.of(first.center(), second.center()));
+        BlockSectionId section = new BlockSectionId("railsec-offroute-unavailable");
+        var available = new RailGraphSectionOccupancyTracker.SectionGeometry(section, List.of(edge), true);
+        var unavailable = new RailGraphSectionOccupancyTracker.SectionGeometry(section, List.of(), false);
+        GroundInterlocking interlocking = new GroundInterlocking();
+        RailGraphSectionOccupancyTracker tracker = new RailGraphSectionOccupancyTracker();
+        tracker.update(new VehicleSnapshot("minecraft:overworld", 19, true, false, true,
+                4, 0.5, 0.5, List.of(), 1, List.of(new Vec3(4, 0.5, 0.5))),
+                List.of(available), interlocking);
+        assertTrue(interlocking.get(section).occupied());
+
+        tracker.update(new VehicleSnapshot("minecraft:overworld", 19, false, false, false,
+                0, 0, 0, List.of(), 2, List.of()), List.of(unavailable), interlocking);
+
+        assertTrue(interlocking.get(section).occupied(),
+                "off-route event cannot prove clearance while authoritative rail geometry is unavailable");
+        assertFalse(interlocking.isAvailable(section));
+        assertFalse(interlocking.reserve(Set.of(section), UUID.randomUUID()));
+    }
+
+    @Test
     void offRouteSnapshotReleasesTrackedOccupancy() {
         RailNodeId first = new RailNodeId(0, 0, 0);
         RailNodeId second = new RailNodeId(10, 0, 0);
