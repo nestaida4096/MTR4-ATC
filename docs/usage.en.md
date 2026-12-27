@@ -1,103 +1,83 @@
-# MTR4-ATC User Guide (English)
+# MTR4-ATC User Guide
 
-## 1. Compatibility
+## Compatibility
 
-| Component | Target |
-|---|---|
-| Minecraft | Java Edition 1.20.1 |
-| MTR | MTR 4.0.5 Fabric (the repository's validation target) |
-| Mod loader | Fabric Loader 0.16.0 or later |
-| Fabric API | A release for Minecraft 1.20.1 |
-| Java | 17 or later |
+- Minecraft Java Edition 1.20.1
+- MTR 4.0.5 Fabric
+- Fabric Loader 0.16.0+ and a Fabric API release for Minecraft 1.20.1
+- Java 17+
 
-This build targets Fabric only. Forge/NeoForge and other Minecraft/MTR versions are not currently supported. MTR4-ATC is an alpha project. Test it in a backed-up development world before relying on any operational or signal-control behavior.
+The current validation target is Fabric only. Forge/NeoForge and other Minecraft/MTR versions are not guaranteed. This is an alpha project; test in a backed-up world.
 
-## 2. Download and install
+## Install
 
 1. Open [GitHub Actions](https://github.com/nestaida4096/MTR4-ATC/actions) and select the latest successful **Build and test** run.
-2. Under **Artifacts** at the bottom of the run page, download `MTR4-ATC-fabric-mc1.20.1-<commit-sha>`.
-3. Extract the ZIP and locate the production `.jar`.
-4. Install that JAR in the Minecraft `mods` folder alongside Fabric Loader, Fabric API, and the compatible MTR 4.0.5 Fabric release. Install the mod on both the dedicated server and connecting clients.
-5. Run Minecraft with Java 17.
+2. Download `MTR4-ATC-fabric-mc1.20.1-<commit-sha>` under **Artifacts** and extract it.
+3. Put the production JAR in the `mods` folder on both the server and connecting clients, alongside Fabric Loader, Fabric API, and MTR 4.0.5.
+4. Run with Java 17.
 
-Artifacts are uploaded only after a successful build and expire after 30 days. Use the production JAR in the artifact, not a sources or development JAR.
+Artifacts are created only for successful builds and expire after 30 days. CI does not launch a Minecraft client or server.
 
-## 3. Rail-graph workflow (recommended)
+## Place and configure a transponder
 
-You normally do not need to place section markers or transponder blocks manually.
+The block ID is `mtr4_atc:transponder`. Place it manually directly beneath a rail. The player who places it becomes its owner.
 
-1. Press `O` in the world to open the TSC rail graph map.
-2. Click connected rails to select one section. Right-drag pans; the wheel or touchpad scroll gesture zooms. **Fit to network** uses the full graph bounds. Large networks show a bounded overview sample; zooming or panning fetches detailed pages. End nodes, branch nodes and existing section boundaries are shown.
-3. Select **Preview** to validate connectivity, boundaries, overlap, and generated entry triggers and directions on the server.
-4. Select **Apply preview** only while the displayed preview still matches the current graph revision and rail selection. Panning, zooming or a graph revision change invalidates the preview and requires a new check. The server generates the internal section ID.
-5. A direction-filtered virtual transponder is generated on each external approach rail at the section boundary. Branches receive separate triggers for each approach rail; reverse-direction crossings are ignored.
-6. Open **Section management** to rename, enable/disable, duplicate, delete, merge, edit or split saved sections. Merge first opens a map preview of the merged rails and generated directional entries; confirm there before applying. Duplicates start disabled. The server revalidates connectivity and overlap for edits, splits, merges and activation.
-7. Routes are generated automatically from enabled block connectivity. Linear blocks are followed in travel order; every outgoing branch creates a separate alternative (two exits produce two routes, N exits produce N). Entry triggers, route IDs and conflicts are assigned by the server. **Route management** monitors generated paths, branch choices and conflicts, and allows operators to disable/enable or display a route on the map.
+- The owner right-clicks the terminal with the transponder brush to open its configuration screen.
+- Saves are validated on the server. Brush edits from non-owners are rejected.
+- Commands require permission level 2 (operator).
+- Command configuration is rejected if there is no rail/block directly above the terminal.
+- Legacy terminals without an owner UUID cannot be edited with the brush; use an operator command.
 
-Section edit/split/merge/delete is rejected while a section is occupied or reserved, or while a saved route references it. Edit or remove the referencing route first. A section with missing graph edges is unavailable and cannot be reserved.
+### Static mode
 
-The map uses TSC rail data and sampled RailMath curves. It never force-loads Minecraft chunks. Panning and zooming request pages around the viewport; each page is limited to a 4096-block radius and 4096 rails.
-
-## 4. Blocks
-
-The mod also registers two blocks for the compatibility/manual workflow:
-
-- `mtr4_atc:track_section`: a marker used for track-section occupancy detection.
-- `mtr4_atc:transponder`: a wayside transponder that detects a passing consist and sends an integer signal.
-
-If the blocks are not visible in the creative inventory, an operator can obtain them with:
+On a valid consist crossing, send the configured signed 32-bit integer exactly. No distance search is performed.
 
 ```mcfunction
-/give @s mtr4_atc:track_section
-/give @s mtr4_atc:transponder
+/mtr4atc terminal <x> <y> <z> static <int32>
 ```
 
-Block placement is performed in-world. Route and marker configuration is handled through the operator GUI; server-side changes require operator permission.
-
-## 5. Legacy block-marker workflow
-
-Use the rail-graph workflow for normal configuration. The `mtr4_atc:track_section` and `mtr4_atc:transponder` blocks remain only for compatibility with existing worlds and migration. New graph sections and routes do not require these blocks to be placed.
-
-Legacy markers are read only from already-loaded chunks. Unloaded markers are unavailable; the mod never force-loads their chunks.
-
-To obtain the blocks:
+Example:
 
 ```mcfunction
-/give @s mtr4_atc:track_section
-/give @s mtr4_atc:transponder
+/mtr4atc terminal 100 64 200 static -123
 ```
 
-## 6. Automatically generated route monitoring
+### Dynamic mode
 
-Operators do not assemble routes manually. When enabled block sections are saved, the server derives route candidates from TSC rail-node connectivity and section boundaries.
+The adapter reads TSC's two occupancy snapshots and measures the nearest occupied interval within the current consist's MTR path and configured search horizon. It selects an integer from the configured distance bands.
 
-- Connected sections are followed in travel order and combined into directional route candidates.
-- Each outgoing branch is expanded into a separate alternative. A two-way branch produces two routes; an N-way branch produces N routes. Further downstream branches are expanded as well.
-- Route IDs are deterministic from dimension and topology. Operators never type internal IDs.
-- Direction-specific virtual entry transponders are assigned automatically. Each alternative from a shared approach receives its own trigger ID.
-- Routes sharing protected sections or physical approach resources are automatically marked as conflicting. Alternatives from the same physical entry start disabled; enable exactly one alternative to prevent overlapping triggers from attempting to reserve different branches. Switching is blocked while any sibling alternative holds a reservation.
-- Place branch points at block boundaries. If a branch is embedded inside one block, the planner refuses to guess a path and fails closed until the block is split at that branch. Missing, stale or inconsistent graph data also prevents activation.
+```mcfunction
+/mtr4atc terminal <x> <y> <z> dynamic <clearInt32> <unknownSafeInt32> <maxDistance:value,...>
+```
 
-The **Route management** screen is a monitor for generated routes. It shows meaningful block labels, travel order, route readiness and conflict counts. The **All routes** view overlays every candidate. Selecting one route shows its ordered path, direction arrows along the blocks, entry trigger and conflicting sections. Operators can enable or disable a route while it is not reserved. Raw route topology is not manually authored.
+Example:
 
-To change a route, edit the block sections on the map. Route candidates and conflict groups are recomputed when topology changes. If a change affects a route that still holds a reservation, its affected section remains unavailable until the reservation is released.
+```mcfunction
+/mtr4atc terminal 100 64 200 dynamic 0 -1 100:10,300:20,600:30
+```
 
-## 7. Vehicle signal profiles
+- `clearInt32`: value used when no occupied interval is found within the valid search horizon.
+- `unknownSafeInt32`: fail-safe value when route or occupancy data is unavailable.
+- `maxDistance:value`: distance upper bound and signal integer. Up to 32 bands are accepted.
+- Bands are evaluated in ascending distance order. The greatest configured threshold determines the TSC search horizon.
+- The current adapter reports distance to the nearest occupied interval, not the leading consist ID. It does not directly expose MTR signal-reservation state. Opposing occupancy on the same physical route is conservatively treated as an obstruction.
 
-Vehicle control profiles are server-owned JSON files. Executable code is never loaded from client resource packs.
+Terminal configuration is stored in its block entity. Only loaded chunks are registered; the mod never force-loads chunks to detect transponders.
 
-File layout:
+## Vehicle signal profiles
+
+The current implementation is not arbitrary JavaScript. It is a limited server-side JSON mapping from received integers to vehicle control values. Client resource-pack script transfer and execution are not implemented.
+
+Files:
 
 ```text
-config/
-  mtr4-atc/
-    vehicles.json
-    scripts/
-      metro.json
-    routes.json
+config/mtr4-atc/
+  vehicles.json
+  scripts/
+    metro.json
 ```
 
-Example `vehicles.json`:
+`vehicles.json`:
 
 ```json
 {
@@ -108,7 +88,7 @@ Example `vehicles.json`:
 }
 ```
 
-Example `scripts/metro.json`:
+`scripts/metro.json`:
 
 ```json
 {
@@ -121,53 +101,48 @@ Example `scripts/metro.json`:
 }
 ```
 
-- Each key in `vehicles` must exactly match a vehicle ID declared by the MTR resource pack.
-- Each value is a JSON filename under `scripts/`. Paths escaping that directory are rejected.
-- Keys under `signals` are signed integer signal values represented as strings.
-- `powerLevel` and `speedTarget` are optional. Only supplied fields are changed.
-- The selected vehicle ID is taken from the leading car in the consist's current travel direction.
-- API v1 limits the manifest to 256 vehicles, each profile to 256 signal entries, and each JSON file to 64 KiB.
-- Invalid configuration disables the profile set. Check the server log and correct the JSON.
+- Keys in `vehicles` must exactly match vehicle IDs declared by MTR resource packs.
+- Values are JSON filenames under `scripts/`; paths escaping that directory are rejected.
+- Keys in `signals` are signed 32-bit integers encoded as strings.
+- `powerLevel` and `speedTarget` are optional.
+- Current limits: 64 KiB manifest, 256 vehicles, 64 KiB and 256 signals per profile.
+- An invalid file disables the complete profile set.
 
-After editing profiles, run this command on the server:
+Reload after editing:
 
 ```mcfunction
 /mtr4atc reload
 ```
 
-This is not a general-purpose JavaScript engine. API v1 is a constrained JSON mapping from integer signals to MTR power-level and target-speed settings.
+This JSON mapper is not a sandboxed JavaScript engine. Do not treat it as a facility for running untrusted scripts.
 
-## 8. Troubleshooting
+## Public client API
 
-- **Unknown block ID:** Check that the mod JAR is installed on both server and client and that Fabric Loader, Fabric API, and MTR versions match the target.
-- **Route always returns STOP:** Check protected-section occupancy, conflicting route reservations, marker chunk loading, out-of-service state, and spelling/case of IDs.
-- **Crossing does not change vehicle control:** Check the transponder-to-route binding, leading-car resource ID, manifest filename, integer signal key, and JSON syntax.
-- **Profiles do not load:** Look for `Vehicle script load failed` in the server log. Fix the API version, JSON, file size, or path, then run `/mtr4atc reload`.
-- **No artifact is shown:** Confirm that the Actions run succeeded. Artifacts are created only for successful builds and expire after 30 days.
-
-## 9. Validation scope and safety
-
-GitHub Actions runs common unit tests, the Fabric build, and MTR/TSC binary inspection. CI does not start a Minecraft server. MTR simulation behavior, chunk lifecycle behavior, and actual vehicle-control responses still require separate testing in a backed-up development environment.
-
-
-## Public client API: query the latest signal state
-
-Client-side integrations such as cab displays can query the latest server-accepted signal integer by MTR runtime train/consist ID:
+Other client mods can asynchronously request the latest server-accepted signal integer for an MTR runtime consist ID (`long`).
 
 ```java
-import dev.nestaida.mtr4atc.fabric.client.api.VehicleSignalStateApi;
-
 VehicleSignalStateApi.requestLatestSignalState(trainId, result -> {
     if (result.status() == VehicleSignalStateApi.Status.AVAILABLE) {
-        int signalValue = result.value(); // signed 32-bit integer; zero and negatives are valid
-    } else {
-        // Handle NOT_YET_AVAILABLE / STALE / UNKNOWN_TRAIN / RATE_LIMITED, etc.
+        int signalValue = result.value();
     }
 });
 ```
 
-- The method returns a request ID, or `-1` when disconnected or the bounded pending queue is full.
-- The callback runs on the client thread; the API never blocks waiting for the server.
-- Read `value()` only when status is `AVAILABLE`. Status is separate from the integer so every signed 32-bit value remains usable.
-- Queries are scoped to the player's current dimension. Only currently tracked trains are returned; requests are rate-limited to 12 per player per second.
-- The value is the latest signal command accepted by the server. Old values become `STALE`; unknown trains return `UNKNOWN_TRAIN`; trains without a signal update return `NOT_YET_AVAILABLE`.
+- Read `value()` only when status is `AVAILABLE`; every signed 32-bit value is valid.
+- Other statuses: `NOT_YET_AVAILABLE`, `STALE`, `UNKNOWN_TRAIN`, `RATE_LIMITED`, and `PROTOCOL_ERROR`.
+- The callback runs on the client thread; the API does not block.
+- Queries are scoped to the player's current dimension. The server rate limit is 12 requests per player per second.
+- At most 256 requests may be pending. The method returns request ID `-1` when disconnected or full.
+
+## Validation and remaining work
+
+Actions #412 passed shared tests, the no-forced-chunk-load check, the Fabric 1.20.1 build, exact MTR/TSC binary inspection, and production JAR artifact upload. This is not a live-world acceptance test.
+
+Remaining work:
+- Validate dynamic distance direction, branches, and boundary cases in a real test world.
+- Improve dynamic observations to account for TSC occupied intervals and signal-block state more precisely.
+- Select an isolated JavaScript runtime with enforceable resource limits for untrusted scripts.
+- Implement approved resource-pack manifest transfer, hash verification, and server-owned cache.
+- Fully remove legacy graph/section/route code and obsolete documentation.
+
+The active runtime is centered on manually placed terminals and uses MTR/TSC as the authority for vehicle/path observations. CI does not launch Minecraft.
