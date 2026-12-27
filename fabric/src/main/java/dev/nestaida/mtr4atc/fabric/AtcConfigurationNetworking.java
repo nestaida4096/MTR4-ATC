@@ -301,6 +301,8 @@ public final class AtcConfigurationNetworking {
                 .orElseThrow(() -> new IOException("Selected graph section no longer exists."));
         switch (operation) {
             case 0 -> {
+                if (VehicleSnapshotBridge.isGraphSectionBusy(dimension, id))
+                    throw new IOException("Section is occupied, reserved, or waiting for fresh vehicle telemetry.");
                 if (!enabled) requireSectionMutable(dimension, id, sections, true);
                 RailGraphSectionStore.setEnabled(dimension, id, enabled);
             }
