@@ -36,6 +36,7 @@ public final class Mtr4AtcFabric implements ModInitializer {
     @Override
     public void onInitialize() {
         VehicleSignalStateNetworking.register();
+        TransponderConfigurationNetworking.register();
         ScriptPackTransferNetworking.register();
         CommandRegistrationCallback.EVENT.register(
                 (dispatcher, registryAccess, environment) -> TransponderCommands.register(dispatcher));
