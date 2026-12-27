@@ -698,7 +698,8 @@ public final class AtcConfigurationNetworking {
             out.writeBoolean(routeEnabled);
             boolean ready = routeEnabled && VehicleSnapshotBridge.isRouteConfigured(dimension, route.id())
                     && sentTransponderIds.contains(route.transponderId())
-                    && sentSectionIds.containsAll(route.sectionIds()) && sentSectionIds.contains(protectedId);
+                    && sentSectionIds.containsAll(route.sectionIds()) && sentSectionIds.contains(protectedId)
+                    && (route.lookAheadSection() == null || sentSectionIds.contains(route.lookAheadSection()));
             out.writeBoolean(ready);
             out.writeString(route.transponderId(), 128);
             out.writeString(protectedId, 128);

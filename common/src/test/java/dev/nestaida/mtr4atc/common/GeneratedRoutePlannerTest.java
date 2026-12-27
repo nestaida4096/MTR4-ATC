@@ -97,6 +97,20 @@ class GeneratedRoutePlannerTest {
         assertEquals(first, second);
     }
 
+    @Test void sharedPhysicalApproachCreatesConflictAcrossDifferentEntryAnchors() {
+        RailNodeId branchEnd = new RailNodeId(0, 64, 10);
+        RailEdgeId secondSectionEdge = RailEdgeId.of(a, branchEnd);
+        RailGraphSnapshot sharedApproach = new RailGraphSnapshot("minecraft:overworld", 14, List.of(
+                new RailGraphEdge(entryEdge, approach, a, false, false, true),
+                new RailGraphEdge(ab, a, b, false, false, true),
+                new RailGraphEdge(secondSectionEdge, a, branchEnd, false, false, true)));
+        var routes = GeneratedRoutePlanner.generate(sharedApproach, List.of(
+                section("A", ab, List.of(new GeneratedRoutePlanner.EntryInput("entry-a", a, entryEdge))),
+                section("B", secondSectionEdge, List.of(new GeneratedRoutePlanner.EntryInput("entry-b", a, entryEdge)))));
+        assertEquals(2, routes.size());
+        assertTrue(routes.get(0).conflictingRouteIds().contains(routes.get(1).id()));
+    }
+
     @Test void missingRailFailsClosed() {
         RailEdgeId missing = RailEdgeId.of(new RailNodeId(300, 64, 0), new RailNodeId(310, 64, 0));
         assertThrows(IllegalArgumentException.class, () -> GeneratedRoutePlanner.generate(graph(),

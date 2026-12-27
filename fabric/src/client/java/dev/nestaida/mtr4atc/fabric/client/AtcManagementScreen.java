@@ -100,7 +100,9 @@ public final class AtcManagementScreen extends UiEngineScreen {
         String path = route.sections().stream().map(this::sectionLabel)
                 .reduce((a, b) -> a + " → " + b).orElse("閉塞未設定");
         String state = !route.enabled() ? "停止" : route.ready() ? "稼働可能" : "待機 / 未接続";
-        return state + " | " + path + " | 競合 " + route.conflicts().size();
+        String lookAhead = route.nextSection() == null ? "終端/次区間なし"
+                : "先行 " + sectionLabel(route.nextSection());
+        return state + " | " + path + " | " + lookAhead + " | 競合 " + route.conflicts().size();
     }
 
     private String sectionLabel(String id) {
@@ -129,8 +131,10 @@ public final class AtcManagementScreen extends UiEngineScreen {
                 ? "通過順: " + route.sections().stream().map(this::sectionLabel)
                     .reduce((a, b) -> a + " → " + b).orElse("")
                 : "単一区間の進路";
+        String lookAhead = route.nextSection() == null ? "退出: 終端/なし"
+                : "前方閉塞: " + sectionLabel(route.nextSection());
         details.setText((route.enabled() ? route.ready() ? "稼働可能" : "待機中" : "停止中")
-                + " / " + branch + " / 競合進路 " + route.conflicts().size()
+                + " / " + branch + " / " + lookAhead + " / 競合進路 " + route.conflicts().size()
                 + " / 入口地上子は自動割当");
     }
 
@@ -153,8 +157,10 @@ public final class AtcManagementScreen extends UiEngineScreen {
         Set<String> conflictSections = new HashSet<>();
         snapshot.routes().stream().filter(value -> route.conflicts().contains(value.id()))
                 .forEach(value -> conflictSections.addAll(value.sections()));
+        Set<String> highlightedSections = new HashSet<>(route.sections());
+        if (route.nextSection() != null) highlightedSections.add(route.nextSection());
         MinecraftClient.getInstance().setScreen(new RailGraphMapScreen(
-                Set.copyOf(route.sections()), Set.copyOf(conflictSections),
+                Set.copyOf(highlightedSections), Set.copyOf(conflictSections),
                 route.transponderId(), routeLabel(route), this));
     }
 

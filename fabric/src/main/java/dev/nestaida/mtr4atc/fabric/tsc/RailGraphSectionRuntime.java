@@ -45,7 +45,13 @@ public final class RailGraphSectionRuntime {
                 if (!currentIds.contains(removed)) interlocking.setAvailable(removed, false);
             }
         }
-        if (graph == null || !dimension.equals(graph.dimension())) return List.of();
+        if (graph == null || !dimension.equals(graph.dimension())) {
+            GENERATED_ROUTES.remove(dimension);
+            for (RailGraphSectionOccupancyTracker.SectionGeometry section : geometries) {
+                if (section.available()) interlocking.setAvailable(section.sectionId(), false);
+            }
+            return List.of();
+        }
 
         Map<RailEdgeId, String> sectionByEdge = cachedGeometry.sectionByEdge;
 
@@ -522,6 +528,8 @@ public final class RailGraphSectionRuntime {
         GRAPH_ROUTES_BY_DIMENSION.clear();
         ORPHANED_GRAPH_ROUTES.clear();
         CUSTOM_ROUTE_OVERRIDES.clear();
+        DISABLED_GENERATED_ROUTES.clear();
+        GENERATED_ROUTES.clear();
     }
 
     private record CachedStore(long loadedAtNanos, List<RailGraphSectionStore.Section> sections) {}

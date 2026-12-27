@@ -77,7 +77,8 @@ public final class GeneratedRoutePlanner {
             String trigger = "vtr-" + digest(graph.dimension() + "|" + draft.id + "|" + draft.entry.id()).substring(0, 24);
             result.add(new GeneratedRoute(draft.id, trigger, graph.dimension(), graph.revision(),
                     draft.entry.id(), draft.entry.node(), draft.entry.approachEdge(),
-                    draft.sectionIds, draft.transitions, conflicts.getOrDefault(draft.id, Set.of())));
+                    draft.sectionIds, draft.transitions, draft.exitNode, draft.lookAheadSection,
+                    conflicts.getOrDefault(draft.id, Set.of())));
         }
         result.sort(Comparator.comparing(GeneratedRoute::id));
         return List.copyOf(result);
@@ -87,10 +88,6 @@ public final class GeneratedRoutePlanner {
                              Map<RailNodeId, Set<String>> sectionsAtNode, Seed seed,
                              String current, RailNodeId entryNode, List<String> path,
                              List<Transition> transitions, List<Draft> output) {
-        if (path.size() >= MAX_ROUTE_SECTIONS) {
-            addDraft(graph, seed, path, transitions, output);
-            return;
-        }
         List<Transition> outgoing = new ArrayList<>();
         SectionInput section = sections.get(current);
         for (RailEdgeId id : section.edges()) {
@@ -106,8 +103,21 @@ public final class GeneratedRoutePlanner {
         outgoing = outgoing.stream().distinct()
                 .sorted(Comparator.comparing(Transition::node)
                         .thenComparing(Transition::toSection)).toList();
+
+        if (path.size() >= MAX_ROUTE_SECTIONS) {
+            if (outgoing.isEmpty()) {
+                addDraft(graph, seed, path, transitions, terminalExitNode(graph, section, entryNode), null, output);
+            } else {
+                for (Transition transition : outgoing) {
+                    List<Transition> branch = new ArrayList<>(transitions);
+                    branch.add(transition);
+                    addDraft(graph, seed, path, branch, transition.node(), transition.toSection(), output);
+                }
+            }
+            return;
+        }
         if (outgoing.isEmpty()) {
-            addDraft(graph, seed, path, transitions, output);
+            addDraft(graph, seed, path, transitions, terminalExitNode(graph, section, entryNode), null, output);
             return;
         }
         for (Transition transition : outgoing) {
@@ -121,15 +131,29 @@ public final class GeneratedRoutePlanner {
         }
     }
 
+    private static RailNodeId terminalExitNode(RailGraphSnapshot graph, SectionInput section, RailNodeId entryNode) {
+        Set<RailNodeId> deadEnds = new TreeSet<>();
+        for (RailEdgeId id : section.edges()) {
+            RailGraphEdge edge = graph.edge(id).orElseThrow();
+            for (RailNodeId node : List.of(edge.first(), edge.second())) {
+                if (!node.equals(entryNode) && graph.nodeDegree(node) == 1) deadEnds.add(node);
+            }
+        }
+        return deadEnds.size() == 1 ? deadEnds.iterator().next() : null;
+    }
+
     private static void addDraft(RailGraphSnapshot graph, Seed seed, List<String> path,
-                                 List<Transition> transitions, List<Draft> output) {
+                                 List<Transition> transitions, RailNodeId exitNode,
+                                 String lookAheadSection, List<Draft> output) {
         String canonical = graph.dimension() + "|" + seed.sectionId + "|" + seed.entry.id() + "|"
                 + seed.entry.node().value() + "|" + seed.entry.approachEdge().value() + "|"
                 + String.join(">", path) + "|" + transitions.stream()
                 .map(t -> t.fromSection() + "@" + t.node().value() + ">" + t.toSection())
-                .reduce((a, b) -> a + ";" + b).orElse("");
+                .reduce((a, b) -> a + ";" + b).orElse("")
+                + "|exit=" + (exitNode == null ? "-" : exitNode.value())
+                + "|lookahead=" + (lookAheadSection == null ? "-" : lookAheadSection);
         output.add(new Draft("auto-" + digest(canonical).substring(0, 24),
-                seed.entry, List.copyOf(path), List.copyOf(transitions)));
+                seed.entry, List.copyOf(path), List.copyOf(transitions), exitNode, lookAheadSection));
     }
 
     private static boolean touches(SectionInput section, RailGraphSnapshot graph, RailNodeId node) {
@@ -171,6 +195,7 @@ public final class GeneratedRoutePlanner {
     public record GeneratedRoute(String id, String transponderId, String dimension, long graphRevision,
                                  String entryId, RailNodeId entryNode, RailEdgeId approachEdge,
                                  List<String> sectionIds, List<Transition> transitions,
+                                 RailNodeId exitNode, String lookAheadSection,
                                  Set<String> conflictingRouteIds) {
         public GeneratedRoute {
             sectionIds = List.copyOf(sectionIds);
@@ -180,5 +205,6 @@ public final class GeneratedRoutePlanner {
     }
 
     private record Seed(String sectionId, EntryInput entry) {}
-    private record Draft(String id, EntryInput entry, List<String> sectionIds, List<Transition> transitions) {}
+    private record Draft(String id, EntryInput entry, List<String> sectionIds, List<Transition> transitions,
+                         RailNodeId exitNode, String lookAheadSection) {}
 }
