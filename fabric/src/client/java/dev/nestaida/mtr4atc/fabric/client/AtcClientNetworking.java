@@ -130,7 +130,8 @@ public final class AtcClientNetworking {
         int transponderCount = bounded(buf.readVarInt(), 0, 4096);
         List<Transponder> transponders = new ArrayList<>();
         for (int i = 0; i < transponderCount; i++)
-            transponders.add(new Transponder(buf.readString(128), buf.readBlockPos(), buf.readInt(), buf.readBoolean()));
+            transponders.add(new Transponder(buf.readString(128), buf.readBlockPos(), buf.readInt(),
+                    buf.readBoolean(), buf.readBoolean(), buf.readDouble(), buf.readDouble(), buf.readDouble()));
         int routeCount = bounded(buf.readVarInt(), 0, 256);
         List<Route> routes = new ArrayList<>();
         for (int i = 0; i < routeCount; i++) {
@@ -162,7 +163,13 @@ public final class AtcClientNetworking {
                 List<MapPoint> points = new ArrayList<>();
                 for (int point = 0; point < pointCount; point++)
                     points.add(new MapPoint(buf.readDouble(), buf.readDouble()));
-                graphEdges.add(new GraphEdge(id, List.copyOf(points), buf.readString(128)));
+                String sectionId = buf.readString(128);
+                double firstX = buf.readDouble(), firstZ = buf.readDouble();
+                int firstDegree = bounded(buf.readVarInt(), 0, 64);
+                double secondX = buf.readDouble(), secondZ = buf.readDouble();
+                int secondDegree = bounded(buf.readVarInt(), 0, 64);
+                graphEdges.add(new GraphEdge(id, List.copyOf(points), sectionId,
+                        firstX, firstZ, firstDegree, secondX, secondZ, secondDegree));
             }
         } else {
             graphStatus = buf.readString(512);
@@ -189,11 +196,14 @@ public final class AtcClientNetworking {
     }
 
     public record Marker(String sectionId, BlockPos pos, boolean graph) {}
-    public record Transponder(String id, BlockPos pos, int fallback, boolean virtual) {}
+    public record Transponder(String id, BlockPos pos, int fallback, boolean virtual,
+                              boolean directional, double directionX, double directionY, double directionZ) {}
     public record Route(String id, boolean enabled, boolean ready, String transponderId, String protectedSection, String nextSection,
                         List<String> sections, List<String> conflicts) {}
     public record MapPoint(double x, double z) {}
-    public record GraphEdge(String id, List<MapPoint> points, String sectionId) {}
+    public record GraphEdge(String id, List<MapPoint> points, String sectionId,
+                            double firstX, double firstZ, int firstDegree,
+                            double secondX, double secondZ, int secondDegree) {}
     public record GraphSection(String id, String label, boolean enabled, List<String> edgeIds) {}
     public record Snapshot(String status, List<Marker> sections, List<Transponder> transponders, List<Route> routes,
                            boolean graphAvailable, long graphRevision, boolean graphTruncated,
