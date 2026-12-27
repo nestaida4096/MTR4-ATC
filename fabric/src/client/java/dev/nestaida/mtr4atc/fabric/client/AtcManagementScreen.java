@@ -398,17 +398,30 @@ public final class AtcManagementScreen extends UiEngineScreen {
     }
 
     private void previewRoute() {
-        int index = component("route-select").selectedIndex();
-        if (index < 0 || index >= snapshot.routes().size()) {
-            component("status").setText("概要を表示する進路を選択してください。");
+        int transponderIndex = component("transponder-select").selectedIndex();
+        int protectedIndex = component("protected-select").selectedIndex();
+        int nextIndex = component("next-select").selectedIndex();
+        if (transponderIndex < 0 || transponderIndex >= transponderIds.size()) {
+            component("status").setText("プレビューする地上子を選択してください。");
             return;
         }
-        AtcClientNetworking.Route route = snapshot.routes().get(index);
-        component("status").setText((route.enabled() ? (route.ready() ? "稼働可能" : "マーカー待機") : "停止中")
-                + " / 区間 " + route.sections().size()
-                + " / 保護 " + sectionLabel(route.protectedSection())
-                + " / 前方 " + (route.nextSection() == null ? "なし" : sectionLabel(route.nextSection()))
-                + " / 競合 " + route.conflicts().size());
+        List<String> selectedSections = new ArrayList<>();
+        for (int i = 0; i < sectionIds.size(); i++) {
+            UiNode check = component("section-check-" + i);
+            if (check != null && check.checked()) selectedSections.add(sectionIds.get(i));
+        }
+        if (selectedSections.isEmpty()) {
+            component("status").setText("プレビューする閉塞を1つ以上選択してください。");
+            return;
+        }
+        String protectedId = protectedIndex >= 0 && protectedIndex < protectedIds.size()
+                ? protectedIds.get(protectedIndex) : "未選択";
+        String nextId = nextIndex > 0 && nextIndex <= nextIds.size()
+                ? nextIds.get(nextIndex - 1) : "なし";
+        String label = selectedSections.size() + "閉塞 / 保護 " + protectedId + " / 前方 " + nextId;
+        component("status").setText("地図上で進路・地上子・進行方向をプレビューします。");
+        MinecraftClient.getInstance().setScreen(new RailGraphMapScreen(
+                java.util.Set.copyOf(selectedSections), transponderIds.get(transponderIndex), label));
     }
 
     private void toggleRoute() {
