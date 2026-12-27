@@ -28,12 +28,12 @@ public final class TscRailGraphBridge {
         // TSC stores dimensions as "namespace/path" (for example minecraft/overworld),
         // while Minecraft callers use Identifier.toString() ("namespace:path").
         // Normalize at the bridge boundary so capture and lookup share one key format.
-        String dimension = normalizeDimension(simulator.dimension);
+        String dimension = normalizeDimension(dimension);
         long now = System.nanoTime();
         Published previous = PUBLISHED.get(dimension);
         if (previous != null && now - previous.capturedAtNanos < REFRESH_NANOS) return;
         if (simulator.rails.size() > MAX_RAILS) {
-            PUBLISHED.put(simulator.dimension, new Published(null, now, "TSC rail graph exceeds safety limit"));
+            PUBLISHED.put(dimension, new Published(null, now, "TSC rail graph exceeds safety limit"));
             return;
         }
         try {
@@ -49,14 +49,14 @@ public final class TscRailGraphBridge {
             edges.sort(Comparator.comparing(edge -> edge.id().value()));
             String signature = signature(edges);
             if (previous != null && previous.snapshot != null && signature.equals(previous.signature())) {
-                PUBLISHED.put(simulator.dimension, new Published(previous.snapshot, now, ""));
+                PUBLISHED.put(dimension, new Published(previous.snapshot, now, ""));
                 return;
             }
-            long revision = REVISIONS.computeIfAbsent(simulator.dimension, ignored -> new AtomicLong()).incrementAndGet();
+            long revision = REVISIONS.computeIfAbsent(dimension, ignored -> new AtomicLong()).incrementAndGet();
             RailGraphSnapshot snapshot = new RailGraphSnapshot(dimension, revision, edges);
-            PUBLISHED.put(simulator.dimension, new Published(snapshot, now, ""));
+            PUBLISHED.put(dimension, new Published(snapshot, now, ""));
         } catch (RuntimeException exception) {
-            PUBLISHED.put(simulator.dimension, new Published(null, now,
+            PUBLISHED.put(dimension, new Published(null, now,
                     "TSC rail graph geometry could not be decoded: " + exception.getMessage()));
         }
     }
