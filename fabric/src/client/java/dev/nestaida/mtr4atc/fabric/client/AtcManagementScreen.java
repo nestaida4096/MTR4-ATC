@@ -29,8 +29,6 @@ public final class AtcManagementScreen extends UiEngineScreen {
                 UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 18));
         root.add(node(UiNode.Kind.LABEL, "branch-hint", "同じ進入方向からの分岐候補は、安全のため1候補だけ有効化できます。",
                 UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 18));
-        root.add(node(UiNode.Kind.LABEL, "branch-hint", "同じ進入方向からの分岐候補は、安全のため1候補だけ有効化できます。",
-                UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 18));
         root.add(node(UiNode.Kind.SELECT, "route-select", "進路を選択してください",
                 UiNode.Sizing.FILL, 0, UiNode.Sizing.FILL, 0));
         root.add(node(UiNode.Kind.LABEL, "route-details", "進路情報を取得しています。",
@@ -39,7 +37,8 @@ public final class AtcManagementScreen extends UiEngineScreen {
         actions.add(button("refresh", "更新", 56));
         actions.add(button("sections", "閉塞管理", 76));
         actions.add(button("toggle", "停止 / 有効", 82));
-        actions.add(button("map", "地図で表示", 82));
+        actions.add(button("map", "選択進路", 76));
+        actions.add(button("all-routes", "全進路", 64));
         actions.add(node(UiNode.Kind.SPACER, "spacer", "", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 1));
         actions.add(button("close", "閉じる", 58));
         root.add(actions);
@@ -61,6 +60,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
         bindClick("sections", () -> MinecraftClient.getInstance().setScreen(new RailGraphSectionManagementScreen()));
         bindClick("toggle", this::toggleRoute);
         bindClick("map", this::showOnMap);
+        bindClick("all-routes", this::showAllRoutesOnMap);
         bindClick("close", () -> MinecraftClient.getInstance().setScreen(null));
         bindClick("route-select", this::updateDetails);
         AtcClientNetworking.listen(this::onSnapshot);
@@ -150,6 +150,26 @@ public final class AtcManagementScreen extends UiEngineScreen {
         }
         component("status").setText("サーバーで予約状態を確認してから進路状態を変更します...");
         AtcClientNetworking.setEnabled(route.id(), !route.enabled());
+    }
+
+    private void showAllRoutesOnMap() {
+        if (snapshot.routes().isEmpty()) {
+            component("status").setText("表示する自動生成進路がありません。");
+            return;
+        }
+        Set<String> routeSections = new HashSet<>();
+        Set<String> conflictSections = new HashSet<>();
+        List<AtcClientNetworking.DirectionArrow> arrows = new java.util.ArrayList<>();
+        for (AtcClientNetworking.Route route : snapshot.routes()) {
+            routeSections.addAll(route.sections());
+            if (route.nextSection() != null) routeSections.add(route.nextSection());
+            arrows.addAll(route.directionArrows());
+            snapshot.routes().stream().filter(other -> route.conflicts().contains(other.id()))
+                    .forEach(other -> conflictSections.addAll(other.sections()));
+        }
+        MinecraftClient.getInstance().setScreen(new RailGraphMapScreen(
+                Set.copyOf(routeSections), Set.copyOf(conflictSections),
+                null, "全進路表示 (" + snapshot.routes().size() + ")", this, List.copyOf(arrows)));
     }
 
     private void showOnMap() {

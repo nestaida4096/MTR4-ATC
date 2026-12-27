@@ -25,6 +25,7 @@ public final class RailGraphSectionRuntime {
     private static final Set<String> DISABLED_GENERATED_ROUTES = ConcurrentHashMap.newKeySet();
     private static final Set<String> SELECTED_GENERATED_ROUTES = ConcurrentHashMap.newKeySet();
     private static final Map<String, List<GeneratedRoutePlanner.GeneratedRoute>> GENERATED_ROUTES = new ConcurrentHashMap<>();
+    private static final Map<String, Long> GENERATED_ROUTE_REVISIONS = new ConcurrentHashMap<>();
 
     private RailGraphSectionRuntime() {}
 
@@ -48,6 +49,7 @@ public final class RailGraphSectionRuntime {
         }
         if (graph == null || !dimension.equals(graph.dimension())) {
             GENERATED_ROUTES.remove(dimension);
+            GENERATED_ROUTE_REVISIONS.remove(dimension);
             for (RailGraphSectionOccupancyTracker.SectionGeometry section : geometries) {
                 if (section.available()) interlocking.setAvailable(section.sectionId(), false);
             }
@@ -87,8 +89,10 @@ public final class RailGraphSectionRuntime {
         try {
             generatedRoutes = GeneratedRoutePlanner.generate(graph, routeSections);
             GENERATED_ROUTES.put(dimension, generatedRoutes);
+            GENERATED_ROUTE_REVISIONS.put(dimension, graph.revision());
         } catch (IllegalArgumentException exception) {
             GENERATED_ROUTES.put(dimension, List.of());
+            GENERATED_ROUTE_REVISIONS.put(dimension, graph.revision());
             for (RailGraphSectionOccupancyTracker.SectionGeometry section : geometries) {
                 if (section.available()) interlocking.setAvailable(section.sectionId(), false);
             }
@@ -198,10 +202,15 @@ public final class RailGraphSectionRuntime {
     }
 
     public static List<GeneratedRoutePlanner.GeneratedRoute> generatedRoutes(String dimension) {
-        List<GeneratedRoutePlanner.GeneratedRoute> cached = GENERATED_ROUTES.get(dimension);
-        if (cached != null) return cached;
         RailGraphSnapshot graph = TscRailGraphBridge.snapshot(dimension).orElse(null);
-        if (graph == null) return List.of();
+        if (graph == null) {
+            GENERATED_ROUTES.remove(dimension);
+            GENERATED_ROUTE_REVISIONS.remove(dimension);
+            return List.of();
+        }
+        List<GeneratedRoutePlanner.GeneratedRoute> cached = GENERATED_ROUTES.get(dimension);
+        Long cachedRevision = GENERATED_ROUTE_REVISIONS.get(dimension);
+        if (cached != null && cachedRevision != null && cachedRevision == graph.revision()) return cached;
         CachedStore store = loadStore(dimension);
         CachedGeometry geometry = geometryFor(dimension, graph, store);
         List<GeneratedRoutePlanner.SectionInput> inputs = new ArrayList<>();
@@ -228,9 +237,12 @@ public final class RailGraphSectionRuntime {
         try {
             List<GeneratedRoutePlanner.GeneratedRoute> generated = GeneratedRoutePlanner.generate(graph, inputs);
             GENERATED_ROUTES.put(dimension, generated);
+            GENERATED_ROUTE_REVISIONS.put(dimension, graph.revision());
             return generated;
         } catch (IllegalArgumentException exception) {
             Mtr4AtcFabric.LOGGER.warn("Cannot preview generated routes for {}: {}", dimension, exception.getMessage());
+            GENERATED_ROUTES.put(dimension, List.of());
+            GENERATED_ROUTE_REVISIONS.put(dimension, graph.revision());
             return List.of();
         }
     }
@@ -555,6 +567,7 @@ public final class RailGraphSectionRuntime {
 
     public static void invalidate(String dimension) {
         GENERATED_ROUTES.remove(dimension);
+        GENERATED_ROUTE_REVISIONS.remove(dimension);
         STORES.remove(dimension);
         GEOMETRIES.remove(dimension);
     }
@@ -571,6 +584,7 @@ public final class RailGraphSectionRuntime {
         DISABLED_GENERATED_ROUTES.clear();
         SELECTED_GENERATED_ROUTES.clear();
         GENERATED_ROUTES.clear();
+        GENERATED_ROUTE_REVISIONS.clear();
     }
 
     private record CachedStore(long loadedAtNanos, List<RailGraphSectionStore.Section> sections) {}
