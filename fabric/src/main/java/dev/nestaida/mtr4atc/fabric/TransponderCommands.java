@@ -72,9 +72,13 @@ public final class TransponderCommands {
 
     private static int listNearbyVehicles(ServerCommandSource source, int radius) {
         var origin = source.getPosition();
+        // MTR/TSC uses "namespace/path" (e.g. "minecraft/overworld"),
+        // while Minecraft Identifier#toString() uses "namespace:path".
+        // Match the exact dimension key stored in Simulator.dimension.
+        var worldId = source.getWorld().getRegistryKey().getValue();
+        String mtrDimension = worldId.getNamespace() + "/" + worldId.getPath();
         var nearby = dev.nestaida.mtr4atc.fabric.tsc.VehicleCommandDispatcher.nearbyVehicles(
-                source.getWorld().getRegistryKey().getValue().toString(),
-                origin.x, origin.y, origin.z, radius);
+                mtrDimension, origin.x, origin.y, origin.z, radius);
         source.sendFeedback(() -> Text.literal(
                 "Nearby MTR vehicles: " + nearby.size() + " (radius=" + radius + " blocks)"), false);
         if (nearby.isEmpty()) {
