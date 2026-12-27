@@ -512,13 +512,15 @@ public final class AtcConfigurationNetworking {
         }
 
         Map<String, TransponderEntry> transponderEntries = new java.util.LinkedHashMap<>();
+        Map<String, Vec3> virtualDirections =
+                dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.virtualTransponderDirections(dimension);
         dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.virtualTransponderPositions(dimension)
-                .entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
+                .entrySet().stream().sorted(Map.Entry.comparingByKey()).limit(4096).forEach(entry -> {
                     Vec3 point = entry.getValue();
                     transponderEntries.putIfAbsent(entry.getKey(), new TransponderEntry(entry.getKey(),
                             new BlockPos((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z())),
                             0, true, true, dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime
-                                    .virtualTransponderDirections(dimension).getOrDefault(entry.getKey(), new Vec3(0, 0, 0))));
+                                    .getOrDefault(entry.getKey(), new Vec3(0, 0, 0))));
                 });
         for (TransponderVolume transponder : TransponderRegistry.volumes(dimension).stream().limit(4096).toList()) {
             transponderEntries.putIfAbsent(transponder.transponderId(), new TransponderEntry(
