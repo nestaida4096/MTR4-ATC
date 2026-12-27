@@ -276,18 +276,20 @@ public final class AtcConfigurationNetworking {
             Set<String> unique = new java.util.LinkedHashSet<>(ids);
             if (unique.size() != ids.size()) throw new IOException("A section was selected more than once.");
             List<String> allEdges = new ArrayList<>();
+            boolean mergedEnabled = true;
             for (String id : unique) {
                 requireSectionMutable(dimension, id, sections, true);
                 RailGraphSectionStore.Section section = sections.stream()
                         .filter(value -> value.sectionId.equals(id)).findFirst().orElseThrow();
                 allEdges.addAll(section.edges);
+                mergedEnabled &= section.enabled;
             }
             RailGraphSnapshot graph = currentGraph(dimension, graphRevision);
             List<RailEdgeId> parsed = parseEdges(allEdges);
             RailGraphSectionPlan merged;
             try { merged = RailGraphSectionPlanner.plan(graph, parsed); }
             catch (IllegalArgumentException exception) { throw new IOException("Merged sections must form one connected rail component: " + exception.getMessage(), exception); }
-            RailGraphSectionStore.replaceSections(dimension, unique, List.of(merged));
+            RailGraphSectionStore.replaceSections(dimension, unique, List.of(merged), mergedEnabled);
             dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.invalidate(dimension);
             return;
         }
@@ -323,7 +325,7 @@ public final class AtcConfigurationNetworking {
                 List<String> remainder = source.edges.stream().filter(value -> !selected.contains(value)).toList();
                 RailGraphSectionPlan first = plan(graph, new ArrayList<>(selected));
                 RailGraphSectionPlan second = plan(graph, remainder);
-                RailGraphSectionStore.replaceSections(dimension, Set.of(id), List.of(first, second));
+                RailGraphSectionStore.replaceSections(dimension, Set.of(id), List.of(first, second), source.enabled);
             }
             case 6 -> RailGraphSectionStore.rename(dimension, id, label);
             default -> throw new IOException("Unknown graph section operation.");
