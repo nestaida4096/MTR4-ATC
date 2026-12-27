@@ -57,13 +57,14 @@ public final class Mtr4AtcClient implements ClientModInitializer {
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
             if (!world.isClient || !(player.getStackInHand(hand).getItem() instanceof TransponderBrushItem))
                 return ActionResult.PASS;
-            return openRailConfig(player, world) ? ActionResult.SUCCESS : ActionResult.PASS;
+            double visibleRange = player.getCameraPosVec(1.0F).distanceTo(hit.getPos());
+            return openRailConfig(player, world, visibleRange) ? ActionResult.SUCCESS : ActionResult.PASS;
         });
         UseItemCallback.EVENT.register((player, world, hand) -> {
             ItemStack stack = player.getStackInHand(hand);
             if (!world.isClient || !(stack.getItem() instanceof TransponderBrushItem))
                 return TypedActionResult.pass(stack);
-            return openRailConfig(player, world)
+            return openRailConfig(player, world, RAIL_PICK_RANGE)
                     ? TypedActionResult.success(stack, true)
                     : TypedActionResult.pass(stack);
         });
@@ -75,8 +76,8 @@ public final class Mtr4AtcClient implements ClientModInitializer {
      * sequence of selectable rail blocks. Sample the authoritative client rail geometry
      * against the player's look ray so a point between nodes can be selected.
      */
-    private static boolean openRailConfig(PlayerEntity player, World world) {
-        Vec3d anchor = findRailPoint(player);
+    private static boolean openRailConfig(PlayerEntity player, World world, double maxRange) {
+        Vec3d anchor = findRailPoint(player, maxRange);
         if (anchor == null) return false;
         BlockPos terminalPos = BlockPos.ofFloored(anchor.x, anchor.y - 1.0, anchor.z);
         if (!(world.getBlockEntity(terminalPos) instanceof TransponderBlockEntity)) return false;
@@ -84,13 +85,14 @@ public final class Mtr4AtcClient implements ClientModInitializer {
         return true;
     }
 
-    private static Vec3d findRailPoint(PlayerEntity player) {
+    private static Vec3d findRailPoint(PlayerEntity player, double maxRange) {
         Vec3d rayStart = player.getCameraPosVec(1.0F);
-        Vec3d rayEnd = rayStart.add(player.getRotationVec(1.0F).multiply(RAIL_PICK_RANGE));
+        Vec3d rayEnd = rayStart.add(player.getRotationVec(1.0F).multiply(Math.min(RAIL_PICK_RANGE, maxRange)));
         Vec3d bestPoint = null;
         double bestDistanceSquared = RAIL_PICK_RADIUS_SQUARED;
 
         for (Rail rail : MinecraftClientData.getInstance().rails) {
+            if (rail.railMath.getShape() == Rail.Shape.CABLE) continue;
             double length = rail.railMath.getLength();
             if (!Double.isFinite(length) || length <= 0) continue;
             int samples = Math.max(1, Math.min(4096, (int) Math.ceil(length / 0.15)));
