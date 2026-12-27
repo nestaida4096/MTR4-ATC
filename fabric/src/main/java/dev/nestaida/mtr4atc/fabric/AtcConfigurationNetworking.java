@@ -62,6 +62,14 @@ public final class AtcConfigurationNetworking {
                 graphRevision = buf.readLong();
                 int edgeCount = bounded(buf.readVarInt(), 1, 8192, "graph edge count");
                 for (int i = 0; i < edgeCount; i++) conflicts.add(buf.readString(256));
+                if (action == 8) {
+                    pageCenterX = buf.readDouble();
+                    pageCenterZ = buf.readDouble();
+                    pageRadius = buf.readDouble();
+                    if (!Double.isFinite(pageCenterX) || !Double.isFinite(pageCenterZ)
+                            || !Double.isFinite(pageRadius) || pageRadius < 64 || pageRadius > 4096)
+                        throw new IllegalArgumentException("Invalid preview viewport bounds");
+                }
             }
             if (action == 4) {
                 int markerCount = bounded(buf.readVarInt(), 2, MAX_SELECTIONS, "group marker count");
@@ -148,10 +156,12 @@ public final class AtcConfigurationNetworking {
                 return;
             }
             if (action == 8) {
-                RailGraphSectionPlan preview = plan(currentGraph(dimension, graphRevision), conflicts);
+                RailGraphSnapshot graph = currentGraph(dimension, graphRevision);
+                RailGraphSectionPlan preview = plan(graph, conflicts);
                 sendSnapshot(player, "Preview: " + preview.edges().size() + " rails, "
                         + preview.entryAnchors().size() + " directional virtual entries. "
-                        + String.join("; ", preview.warnings()));
+                        + String.join("; ", preview.warnings()),
+                        pageCenterX, pageCenterZ, pageRadius, false, preview);
                 return;
             }
             if (action == 7) {
@@ -532,6 +542,12 @@ public final class AtcConfigurationNetworking {
 
     private static void sendSnapshot(ServerPlayerEntity player, String status,
                                      double pageCenterX, double pageCenterZ, double pageRadius, boolean overview) {
+        sendSnapshot(player, status, pageCenterX, pageCenterZ, pageRadius, overview, null);
+    }
+
+    private static void sendSnapshot(ServerPlayerEntity player, String status,
+                                     double pageCenterX, double pageCenterZ, double pageRadius,
+                                     boolean overview, RailGraphSectionPlan previewPlan) {
         String dimension = player.getServerWorld().getRegistryKey().getValue().toString();
         Map<String, BlockPos> sectionPositions = new java.util.LinkedHashMap<>();
         Map<String, Vec3> graphSectionPositions =
@@ -549,8 +565,16 @@ public final class AtcConfigurationNetworking {
                     Vec3 point = entry.getValue();
                     transponderEntries.putIfAbsent(entry.getKey(), new TransponderEntry(entry.getKey(),
                             new BlockPos((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z())),
-                            0, true, true, virtualDirections.getOrDefault(entry.getKey(), new Vec3(0, 0, 0))));
+                            0, true, true, false, virtualDirections.getOrDefault(entry.getKey(), new Vec3(0, 0, 0))));
                 });
+        if (previewPlan != null) {
+            dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.previewEntries(
+                    TscRailGraphBridge.snapshot(dimension).orElse(null), previewPlan).forEach(entry ->
+                    transponderEntries.put(entry.id(), new TransponderEntry(entry.id(),
+                            new BlockPos((int) Math.floor(entry.position().x()),
+                                    (int) Math.floor(entry.position().y()), (int) Math.floor(entry.position().z())),
+                            0, true, true, true, entry.direction())));
+        }
         List<RouteConfigStore.RouteConfig> routes;
         try {
             routes = RouteConfigStore.load().stream().filter(route -> route.dimension.equals(dimension)).limit(256).toList();
@@ -577,6 +601,7 @@ public final class AtcConfigurationNetworking {
             out.writeInt(transponder.fallback());
             out.writeBoolean(transponder.virtual());
             out.writeBoolean(transponder.directional());
+            out.writeBoolean(transponder.preview());
             out.writeDouble(transponder.directionX());
             out.writeDouble(transponder.directionY());
             out.writeDouble(transponder.directionZ());
@@ -691,7 +716,7 @@ public final class AtcConfigurationNetworking {
     }
 
     private record TransponderEntry(String id, BlockPos pos, int fallback, boolean virtual,
-                                    boolean directional, Vec3 direction) {
+                                    boolean directional, boolean preview, Vec3 direction) {
         double directionX() { return direction.x(); }
         double directionY() { return direction.y(); }
         double directionZ() { return direction.z(); }
