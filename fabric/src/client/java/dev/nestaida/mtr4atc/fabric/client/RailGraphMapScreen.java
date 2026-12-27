@@ -255,7 +255,7 @@ public final class RailGraphMapScreen extends UiEngineScreen {
                     double radius = Math.max(width, height) / Math.max(0.25, scale) * 0.75;
                     AtcClientNetworking.previewGraphSection(snapshot.graphRevision(), List.copyOf(selected),
                             centerX, centerZ, Math.max(64, Math.min(4096, radius)),
-                            sourceSectionId == null ? "" : sourceSectionId);
+                            sourceSectionId == null ? "" : sourceSectionId, splitMode);
                     status = "接続性・境界地上子・方向をサーバーで確認しています...";
                 }
                 return true;
