@@ -385,6 +385,11 @@ public final class AtcManagementScreen extends UiEngineScreen {
             component("status").setText("プレビューする閉塞を1つ以上選択してください。");
             return;
         }
+        List<String> selectedConflicts = new ArrayList<>();
+        for (int i = 0; i < conflictIds.size(); i++) {
+            UiNode check = component("conflict-check-" + i);
+            if (check != null && check.checked()) selectedConflicts.add(conflictIds.get(i));
+        }
         previewDraftSections.clear();
         previewDraftSections.addAll(selectedSections);
         previewDraftConflicts.clear();
@@ -398,11 +403,6 @@ public final class AtcManagementScreen extends UiEngineScreen {
                 ? sectionLabel(protectedIds.get(protectedIndex)) : "未選択";
         String nextId = nextIndex > 0 && nextIndex <= nextIds.size()
                 ? sectionLabel(nextIds.get(nextIndex - 1)) : "なし";
-        List<String> selectedConflicts = new ArrayList<>();
-        for (int i = 0; i < conflictIds.size(); i++) {
-            UiNode check = component("conflict-check-" + i);
-            if (check != null && check.checked()) selectedConflicts.add(conflictIds.get(i));
-        }
         java.util.Set<String> conflictSections = new java.util.HashSet<>();
         snapshot.routes().stream().filter(route -> selectedConflicts.contains(route.id()))
                 .forEach(route -> conflictSections.addAll(route.sections()));
