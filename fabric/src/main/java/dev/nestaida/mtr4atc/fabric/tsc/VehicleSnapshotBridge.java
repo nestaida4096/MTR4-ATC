@@ -21,7 +21,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.lang.reflect.Field;
-import java.util.Map;
 import java.util.concurrent.atomic.LongAdder;
 
 /**
@@ -40,7 +39,7 @@ public final class VehicleSnapshotBridge {
             new VehicleSnapshotEventGate(STALE_AFTER_NANOS);
     private static final LongAdder droppedServerEvents = new LongAdder();
     private static final LongAdder detectedCrossings = new LongAdder();
-    private static volatile Field sidingVehicleMapField;
+    private static volatile Field sidingVehiclesField;
 
     private VehicleSnapshotBridge() {}
 
@@ -113,29 +112,25 @@ public final class VehicleSnapshotBridge {
     }
 
     /**
-     * MTR 4.0.5's embedded TSC version does not expose Siding.iterateVehicles().
-     * Read its private vehicleIdMap through a cached reflective accessor so the
-     * diagnostic command works across the pinned API without compile-time coupling.
+     * MTR 4.0.5's embedded TSC stores active vehicles in the private
+     * Siding.vehicles ObjectArraySet. Read that collection through a cached
+     * reflective accessor because no public vehicle iterator is exposed.
      */
     private static void forEachActiveVehicle(Object siding, java.util.function.Consumer<Vehicle> consumer) {
         try {
-            Field field = sidingVehicleMapField;
+            Field field = sidingVehiclesField;
             if (field == null) {
-                field = siding.getClass().getDeclaredField("vehicleIdMap");
+                field = siding.getClass().getDeclaredField("vehicles");
                 field.setAccessible(true);
-                sidingVehicleMapField = field;
+                sidingVehiclesField = field;
             }
             Object value = field.get(siding);
-            if (value instanceof Map<?, ?> vehicles) {
-                vehicles.values().forEach(vehicle -> {
-                    if (vehicle instanceof Vehicle mtrVehicle) consumer.accept(mtrVehicle);
-                });
-            } else if (value instanceof Iterable<?> vehicles) {
+            if (value instanceof Iterable<?> vehicles) {
                 vehicles.forEach(vehicle -> {
                     if (vehicle instanceof Vehicle mtrVehicle) consumer.accept(mtrVehicle);
                 });
             } else {
-                Mtr4AtcFabric.LOGGER.warn("Unsupported MTR siding vehicle map type: {}",
+                Mtr4AtcFabric.LOGGER.warn("Unsupported MTR siding vehicle collection type: {}",
                         value == null ? "null" : value.getClass().getName());
             }
         } catch (ReflectiveOperationException | RuntimeException exception) {
