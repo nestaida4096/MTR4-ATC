@@ -4,6 +4,7 @@ import dev.nestaida.mtr4atc.fabric.client.ui.engine.UiEngineScreen;
 import dev.nestaida.mtr4atc.fabric.client.ui.engine.UiNode;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
 
 import java.util.*;
@@ -19,6 +20,7 @@ public final class RailGraphMapScreen extends UiEngineScreen {
     private final Set<String> previewConflictSectionIds;
     private final String previewTransponderId;
     private final String previewLabel;
+    private final Screen returnScreen;
     private boolean sourceSelectionInitialized;
     private double scale = 5;
     private double centerX, centerZ;
@@ -28,10 +30,10 @@ public final class RailGraphMapScreen extends UiEngineScreen {
     private long lastPageRequestNanos;
     private String status = "レールをクリックして選択。右ドラッグで移動、ホイールで拡大縮小。";
 
-    public RailGraphMapScreen() { this(null, false, Set.of(), Set.of(), "", ""); }
+    public RailGraphMapScreen() { this(null, false, Set.of(), Set.of(), "", "", null); }
 
     public RailGraphMapScreen(String sourceSectionId, boolean splitMode) {
-        this(sourceSectionId, splitMode, Set.of(), Set.of(), "", "");
+        this(sourceSectionId, splitMode, Set.of(), Set.of(), "", "", null);
     }
 
     public RailGraphMapScreen(Set<String> routeSections, String transponderId, String previewLabel) {
@@ -40,11 +42,17 @@ public final class RailGraphMapScreen extends UiEngineScreen {
 
     public RailGraphMapScreen(Set<String> routeSections, Set<String> conflictSections,
                               String transponderId, String previewLabel) {
-        this(null, false, routeSections, conflictSections, transponderId, previewLabel);
+        this(null, false, routeSections, conflictSections, transponderId, previewLabel, null);
+    }
+
+    public RailGraphMapScreen(Set<String> routeSections, Set<String> conflictSections,
+                              String transponderId, String previewLabel, Screen returnScreen) {
+        this(null, false, routeSections, conflictSections, transponderId, previewLabel, returnScreen);
     }
 
     private RailGraphMapScreen(String sourceSectionId, boolean splitMode, Set<String> routeSections,
-                               Set<String> conflictSections, String transponderId, String previewLabel) {
+                               Set<String> conflictSections, String transponderId, String previewLabel,
+                               Screen returnScreen) {
         super(Text.literal("MTR4-ATC Rail Graph"));
         this.sourceSectionId = sourceSectionId;
         this.splitMode = splitMode;
@@ -52,6 +60,7 @@ public final class RailGraphMapScreen extends UiEngineScreen {
         this.previewConflictSectionIds = Set.copyOf(conflictSections);
         this.previewTransponderId = transponderId == null ? "" : transponderId;
         this.previewLabel = previewLabel == null ? "" : previewLabel;
+        this.returnScreen = returnScreen;
     }
 
     @Override protected UiNode createUi() {
@@ -139,12 +148,13 @@ public final class RailGraphMapScreen extends UiEngineScreen {
         context.fill(8, 5, 76, 28, 0xFF34495E);
         context.drawText(textRenderer, "全体表示", 15, 12, 0xFFFFFFFF, true);
         context.fill(82, 5, 174, 28, 0xFF315D46);
-        context.drawText(textRenderer, sourceSectionId == null ? "新規閉塞保存" : splitMode ? "分割を適用" : "編集を適用",
+        context.drawText(textRenderer, !previewLabel.isBlank() ? "プレビュー中"
+                : sourceSectionId == null ? "新規閉塞保存" : splitMode ? "分割を適用" : "編集を適用",
                 88, 12, 0xFFFFFFFF, true);
         context.fill(180, 5, 250, 28, 0xFF59413C);
         context.drawText(textRenderer, "選択解除", 187, 12, 0xFFFFFFFF, true);
         context.fill(256, 5, 330, 28, 0xFF34495E);
-        context.drawText(textRenderer, "進路管理", 267, 12, 0xFFFFFFFF, true);
+        context.drawText(textRenderer, returnScreen == null ? "進路管理" : "進路編集へ戻る", 262, 12, 0xFFFFFFFF, true);
         context.fill(336, 5, 424, 28, 0xFF34495E);
         context.drawText(textRenderer, "閉塞管理", 350, 12, 0xFFFFFFFF, true);
         context.fill(430, 5, 500, 28, 0xFF594F35);
@@ -204,7 +214,9 @@ public final class RailGraphMapScreen extends UiEngineScreen {
             if (x >= 8 && x <= 76) { fitGraph(); requestGraphPage(); return true; }
             if (x >= 82 && x <= 174) {
                 if (selected.isEmpty()) status = "先に閉塞に含めるレールを選択してください。";
-                else if (sourceSectionId == null) {
+                else if (!previewLabel.isBlank()) {
+                    status = "プレビュー表示中です。進路編集画面へ戻ってください。";
+                } else if (sourceSectionId == null) {
                     AtcClientNetworking.saveGraphSection(snapshot.graphRevision(), List.copyOf(selected));
                     status = "閉塞をサーバーに保存しています...";
                 } else {
@@ -216,7 +228,7 @@ public final class RailGraphMapScreen extends UiEngineScreen {
             }
             if (x >= 180 && x <= 250) { selected.clear(); status = "選択を解除しました。"; return true; }
             if (x >= 256 && x <= 330) {
-                MinecraftClient.getInstance().setScreen(new AtcManagementScreen());
+                MinecraftClient.getInstance().setScreen(returnScreen == null ? new AtcManagementScreen() : returnScreen);
                 return true;
             }
             if (x >= 336 && x <= 424) {
