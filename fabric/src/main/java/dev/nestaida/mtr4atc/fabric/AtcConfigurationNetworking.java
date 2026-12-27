@@ -131,6 +131,11 @@ public final class AtcConfigurationNetworking {
                 sendSnapshot(player, "Loaded rail graph page.", pageCenterX, pageCenterZ, pageRadius);
                 return;
             }
+            if (action == 9) {
+                sendSnapshot(player, "Loaded full-network rail graph overview.",
+                        player.getX(), player.getZ(), 4096, true);
+                return;
+            }
             if (action == 1) {
                 saveRoute(player, dimension, oldRouteId, transponderId, routeSectionIds,
                         protectedSectionId, nextSectionId, conflicts);
