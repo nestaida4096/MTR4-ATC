@@ -32,7 +32,9 @@ public final class RailGraphMapScreen extends UiEngineScreen {
     private long lastPageRequestNanos;
     private String status = "レールをクリックして選択。右ドラッグで移動、ホイールで拡大縮小。";
 
-    public RailGraphMapScreen() { this(null, false, Set.of(), Set.of(), "", "", null); }
+    public RailGraphMapScreen() {
+        this(null, false, Set.of(), Set.of(), "", "", null, List.of(), null);
+    }
 
     public RailGraphMapScreen(String sourceSectionId, boolean splitMode) {
         this(sourceSectionId, splitMode, Set.of(), Set.of(), "", "", null, List.of(), null);
