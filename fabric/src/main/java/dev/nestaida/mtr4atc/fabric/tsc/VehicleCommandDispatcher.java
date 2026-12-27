@@ -1,6 +1,7 @@
 package dev.nestaida.mtr4atc.fabric.tsc;
 
 import dev.nestaida.mtr4atc.common.VehicleCommandMailbox;
+import dev.nestaida.mtr4atc.common.VehicleSignalStateStore;
 import dev.nestaida.mtr4atc.fabric.VehicleScriptRuntime;
 import org.mtr.core.data.Vehicle;
 import org.mtr.core.simulation.Simulator;
@@ -13,6 +14,7 @@ public final class VehicleCommandDispatcher {
     private static final long TARGET_TTL_NANOS = 10_000_000_000L;
     private static final int MAX_TARGETS = 4096;
     private static final VehicleCommandMailbox MAILBOX = new VehicleCommandMailbox(8192);
+    private static final VehicleSignalStateStore SIGNAL_STATES = new VehicleSignalStateStore(8192, TARGET_TTL_NANOS);
     private static final ConcurrentHashMap<Key, Target> TARGETS = new ConcurrentHashMap<>();
     private static final AtomicLong SEQUENCE = new AtomicLong();
 
@@ -45,6 +47,7 @@ public final class VehicleCommandDispatcher {
         Key key = new Key(dimension, consistId);
         TARGETS.remove(key);
         MAILBOX.remove(dimension, consistId);
+        SIGNAL_STATES.remove(dimension, consistId);
     }
 
     /**
@@ -61,12 +64,21 @@ public final class VehicleCommandDispatcher {
             if (TARGETS.get(key) != target || !target.vehicle.isValid()) return;
             if (target.vehicle.getId() != consistId || !target.simulator.dimension.equals(dimension)) return;
             if (MAILBOX.publish(dimension, consistId, sequence, value)
+                    && SIGNAL_STATES.publish(dimension, consistId, sequence, value, System.nanoTime())
                     && target.leadingVehicleId != null
                     && VehicleScriptRuntime.execute(target.vehicle, target.leadingVehicleId, value)) {
                 MAILBOX.consume(dimension, consistId);
             }
         });
         return true;
+    }
+
+    /** Latest server-accepted signal state; independent from one-shot command consumption. */
+    public static VehicleSignalStateStore.Lookup latestSignalState(String dimension, long consistId) {
+        Target target = TARGETS.get(new Key(dimension, consistId));
+        if (target == null || System.nanoTime() - target.lastSeenNanos > TARGET_TTL_NANOS)
+            return VehicleSignalStateStore.Lookup.unknown();
+        return SIGNAL_STATES.lookup(dimension, consistId, System.nanoTime());
     }
 
     /** One-shot mailbox read; an execution engine must explicitly consume this value. */
@@ -78,6 +90,7 @@ public final class VehicleCommandDispatcher {
         TARGETS.entrySet().removeIf(entry -> {
             if (nowNanos - entry.getValue().lastSeenNanos <= TARGET_TTL_NANOS) return false;
             MAILBOX.remove(entry.getKey().dimension(), entry.getKey().consistId());
+            SIGNAL_STATES.remove(entry.getKey().dimension(), entry.getKey().consistId());
             return true;
         });
     }
@@ -88,6 +101,7 @@ public final class VehicleCommandDispatcher {
     public static void clear() {
         TARGETS.clear();
         MAILBOX.clear();
+        SIGNAL_STATES.clear();
     }
 
     private record Key(String dimension, long consistId) {}

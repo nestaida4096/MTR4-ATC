@@ -1,6 +1,7 @@
 package dev.nestaida.mtr4atc.fabric;
 
 import dev.nestaida.mtr4atc.fabric.tsc.VehicleSnapshotBridge;
+import dev.nestaida.mtr4atc.fabric.tsc.VehicleCommandDispatcher;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
@@ -30,6 +31,7 @@ public final class Mtr4AtcFabric implements ModInitializer {
     @Override
     public void onInitialize() {
         AtcConfigurationNetworking.register();
+        VehicleSignalStateNetworking.register();
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> TransponderCommands.register(dispatcher));
         ServerChunkEvents.CHUNK_LOAD.register(TransponderRegistry::onChunkLoad);
         ServerChunkEvents.CHUNK_UNLOAD.register(TransponderRegistry::onChunkUnload);
@@ -46,7 +48,11 @@ public final class Mtr4AtcFabric implements ModInitializer {
             }
         });
         ServerTickEvents.END_SERVER_TICK.register(server -> VehicleSnapshotBridge.drainOnServerThread());
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> VehicleSnapshotBridge.clear());
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+            VehicleSnapshotBridge.clear();
+            VehicleCommandDispatcher.clear();
+            VehicleSignalStateNetworking.clear();
+        });
         LOGGER.info("MTR4-ATC initialized: server-authoritative transponder and section registries enabled");
     }
 

@@ -148,3 +148,26 @@ This is not a general-purpose JavaScript engine. API v1 is a constrained JSON ma
 ## 9. Validation scope and safety
 
 GitHub Actions runs common unit tests, the Fabric build, and MTR/TSC binary inspection. CI does not start a Minecraft server. MTR simulation behavior, chunk lifecycle behavior, and actual vehicle-control responses still require separate testing in a backed-up development environment.
+
+
+## Public client API: query the latest signal state
+
+Client-side integrations such as cab displays can query the latest server-accepted signal integer by MTR runtime train/consist ID:
+
+```java
+import dev.nestaida.mtr4atc.fabric.client.api.VehicleSignalStateApi;
+
+VehicleSignalStateApi.requestLatestSignalState(trainId, result -> {
+    if (result.status() == VehicleSignalStateApi.Status.AVAILABLE) {
+        int signalValue = result.value(); // signed 32-bit integer; zero and negatives are valid
+    } else {
+        // Handle NOT_YET_AVAILABLE / STALE / UNKNOWN_TRAIN / RATE_LIMITED, etc.
+    }
+});
+```
+
+- The method returns a request ID, or `-1` when disconnected or the bounded pending queue is full.
+- The callback runs on the client thread; the API never blocks waiting for the server.
+- Read `value()` only when status is `AVAILABLE`. Status is separate from the integer so every signed 32-bit value remains usable.
+- Queries are scoped to the player's current dimension. Only currently tracked trains are returned; requests are rate-limited to 12 per player per second.
+- The value is the latest signal command accepted by the server. Old values become `STALE`; unknown trains return `UNKNOWN_TRAIN`; trains without a signal update return `NOT_YET_AVAILABLE`.
