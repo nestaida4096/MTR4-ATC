@@ -46,13 +46,18 @@ public final class AtcClientNetworking {
         ClientPlayNetworking.send(REQUEST, buf);
     }
 
-    public static void previewGraphSection(long revision, List<String> edgeIds) {
-        if (edgeIds == null || edgeIds.isEmpty() || edgeIds.size() > 8192) return;
+    public static void previewGraphSection(long revision, List<String> edgeIds,
+                                           double centerX, double centerZ, double radius) {
+        if (edgeIds == null || edgeIds.isEmpty() || edgeIds.size() > 8192
+                || !Double.isFinite(centerX) || !Double.isFinite(centerZ) || !Double.isFinite(radius)) return;
         PacketByteBuf buf = PacketByteBufs.create();
         buf.writeVarInt(8);
         buf.writeLong(revision);
         buf.writeVarInt(edgeIds.size());
         edgeIds.forEach(value -> buf.writeString(value, 256));
+        buf.writeDouble(centerX);
+        buf.writeDouble(centerZ);
+        buf.writeDouble(Math.max(64, Math.min(4096, radius)));
         ClientPlayNetworking.send(REQUEST, buf);
     }
 
@@ -137,7 +142,8 @@ public final class AtcClientNetworking {
         List<Transponder> transponders = new ArrayList<>();
         for (int i = 0; i < transponderCount; i++)
             transponders.add(new Transponder(buf.readString(128), buf.readBlockPos(), buf.readInt(),
-                    buf.readBoolean(), buf.readBoolean(), buf.readDouble(), buf.readDouble(), buf.readDouble()));
+                    buf.readBoolean(), buf.readBoolean(), buf.readBoolean(),
+                    buf.readDouble(), buf.readDouble(), buf.readDouble()));
         int routeCount = bounded(buf.readVarInt(), 0, 256);
         List<Route> routes = new ArrayList<>();
         for (int i = 0; i < routeCount; i++) {
@@ -207,7 +213,8 @@ public final class AtcClientNetworking {
 
     public record Marker(String sectionId, BlockPos pos, boolean graph) {}
     public record Transponder(String id, BlockPos pos, int fallback, boolean virtual,
-                              boolean directional, double directionX, double directionY, double directionZ) {}
+                              boolean directional, boolean preview,
+                              double directionX, double directionY, double directionZ) {}
     public record Route(String id, boolean enabled, boolean ready, String transponderId, String protectedSection, String nextSection,
                         List<String> sections, List<String> conflicts) {}
     public record MapPoint(double x, double z) {}
