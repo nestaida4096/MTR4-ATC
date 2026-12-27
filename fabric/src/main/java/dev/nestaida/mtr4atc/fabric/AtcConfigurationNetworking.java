@@ -608,7 +608,7 @@ public final class AtcConfigurationNetworking {
         } else {
             out.writeString(TscRailGraphBridge.status(dimension), 512);
         }
-        List<RailGraphSectionStore.Section> sentGraphSections = graphSections.stream().limit(256).toList();
+        List<RailGraphSectionStore.Section> sentGraphSections = graphSections.stream().limit(512).toList();
         int remainingSectionEdges = 8192;
         out.writeVarInt(sentGraphSections.size());
         for (RailGraphSectionStore.Section section : sentGraphSections) {
