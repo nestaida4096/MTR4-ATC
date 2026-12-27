@@ -1,6 +1,7 @@
 package dev.nestaida.mtr4atc.fabric;
 
 import dev.nestaida.mtr4atc.common.DistanceSignalBand;
+import dev.nestaida.mtr4atc.common.DynamicBlockSignalBand;
 import dev.nestaida.mtr4atc.common.TransponderMode;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -30,7 +31,7 @@ public final class TransponderConfigurationNetworking {
                 } else {
                     response.writeBoolean(true);
                     response.writeString("保存済み設定を読み込みました", 256);
-                    response.writeString(terminal.getMode().name().toLowerCase(), 16);
+                    response.writeString(terminal.getMode() == TransponderMode.DYNAMIC_BLOCKS ? "dynamic-blocks" : terminal.getMode().name().toLowerCase(), 16);
                     response.writeString(encodeSettings(terminal), 2048);
                 }
                 ServerPlayNetworking.send(player, LOAD_RESULT, response);
@@ -74,6 +75,17 @@ public final class TransponderConfigurationNetworking {
 
     private static String encodeSettings(TransponderBlockEntity terminal) {
         if (terminal.getMode() == TransponderMode.STATIC) return Integer.toString(terminal.getSignalValue());
+        if (terminal.getMode() == TransponderMode.DYNAMIC_BLOCKS) {
+            var profile = terminal.getDynamicBlockProfile();
+            StringBuilder value = new StringBuilder().append(profile.clearValue()).append(' ')
+                    .append(profile.unknownValue()).append(' ');
+            for (int i = 0; i < profile.bands().size(); i++) {
+                DynamicBlockSignalBand band = profile.bands().get(i);
+                if (i > 0) value.append(',');
+                value.append(band.maximumBlockCount()).append(':').append(band.signalValue());
+            }
+            return value.toString();
+        }
         var profile = terminal.getDynamicProfile();
         StringBuilder value = new StringBuilder().append(profile.clearValue()).append(' ')
                 .append(profile.unknownValue()).append(' ');
