@@ -209,22 +209,6 @@ public final class AtcManagementScreen extends UiEngineScreen {
                 list.add(check);
             }
         }
-        list.add(node(UiNode.Kind.SEPARATOR, "marker-separator", "", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 1));
-        list.add(node(UiNode.Kind.LABEL, "markers-heading", "物理区間マーカーの統合",
-                UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 16));
-        if (markerPositions.isEmpty()) {
-            list.add(node(UiNode.Kind.LABEL, "markers-empty", "統合可能な物理マーカーはありません。",
-                    UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 16));
-        } else {
-            for (int i = 0; i < markerPositions.size(); i++) {
-                UiNode check = node(UiNode.Kind.CHECKBOX, "marker-check-" + i,
-                        "マーカー " + (i + 1) + " — " + markerPositions.get(i).toShortString(),
-                        UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 18);
-                check.tooltip("内部区間ID: " + markerSectionIds.get(i));
-                check.onClick(() -> relayout());
-                list.add(check);
-            }
-        }
         list.add(node(UiNode.Kind.SEPARATOR, "separator", "", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 1));
         list.add(node(UiNode.Kind.LABEL, "conflicts-heading", "競合する進路（複数選択可・任意）",
                 UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 16));
