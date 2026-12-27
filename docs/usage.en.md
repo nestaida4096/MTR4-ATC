@@ -105,7 +105,7 @@ config/mtr4-atc/
 - Keys in `vehicles` must exactly match vehicle IDs declared by MTR resource packs.
 - Values are JSON filenames under `scripts/`; paths escaping that directory are rejected.
 - Keys in `signals` are signed 32-bit integers encoded as strings.
-- `powerLevel` and `speedTarget` are optional.
+- `powerLevel` and `speedTarget` are optional. `speedTarget` is a maximum speed in km/h (e.g. `60.0` = 60 km/h), converted internally to MTR's m/ms. A known signal action without `speedTarget` clears the ATC cap; an unknown signal key leaves the previous state unchanged. The cap is enforced after each MTR simulation step and only clamps when MTR's own speed is higher.
 - Current limits: 64 KiB manifest, 256 vehicles, 64 KiB and 256 signals per profile.
 - An invalid file disables the complete profile set.
 
