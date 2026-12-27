@@ -13,10 +13,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /** Logical-server-thread registry populated only from loaded chunks. */
 public final class TransponderRegistry {
     private static final Map<String, Map<Long, Map<BlockPos, TransponderVolume>>> LOADED = new HashMap<>();
+    // Read by the TSC simulation thread; updates are published from the logical server thread.
+    private static final ConcurrentMap<String, Double> MAX_DYNAMIC_DISTANCE = new ConcurrentHashMap<>();
 
     private TransponderRegistry() {}
 
@@ -30,6 +34,7 @@ public final class TransponderRegistry {
             }
         });
         LOADED.computeIfAbsent(dimension, ignored -> new HashMap<>()).put(chunkKey, entries);
+        recomputeMaximumDynamicDistanceMeters(dimension);
     }
 
     public static void onChunkUnload(ServerWorld world, WorldChunk chunk) {
@@ -38,6 +43,7 @@ public final class TransponderRegistry {
         if (chunks == null) return;
         chunks.remove(chunk.getPos().toLong());
         if (chunks.isEmpty()) LOADED.remove(dimension);
+        recomputeMaximumDynamicDistanceMeters(dimension);
     }
 
     public static void refresh(ServerWorld world, TransponderBlockEntity entity) {
@@ -49,6 +55,7 @@ public final class TransponderRegistry {
         Map<BlockPos, TransponderVolume> entries = chunks.get(chunkKey);
         if (entries == null) return; // Never force-load a chunk just to register a block entity.
         entries.put(entity.getPos().toImmutable(), volume(dimension, entity));
+        recomputeMaximumDynamicDistanceMeters(dimension);
     }
 
     public static void remove(ServerWorld world, BlockPos pos) {
@@ -57,7 +64,10 @@ public final class TransponderRegistry {
         Map<Long, Map<BlockPos, TransponderVolume>> chunks = LOADED.get(dimension);
         if (chunks == null) return;
         Map<BlockPos, TransponderVolume> entries = chunks.get(new ChunkPos(pos).toLong());
-        if (entries != null) entries.remove(pos);
+        if (entries != null) {
+            entries.remove(pos);
+            recomputeMaximumDynamicDistanceMeters(dimension);
+        }
     }
 
     public static List<TransponderVolume> volumes(String dimension) {
@@ -68,7 +78,34 @@ public final class TransponderRegistry {
         return List.copyOf(result);
     }
 
-    public static void clear() { LOADED.clear(); }
+    /** Lock-free read for the TSC simulation thread; zero means no dynamic terminals are loaded. */
+    public static double maximumDynamicDistanceMeters(String dimension) {
+        return MAX_DYNAMIC_DISTANCE.getOrDefault(dimension, 0.0);
+    }
+
+    private static void recomputeMaximumDynamicDistanceMeters(String dimension) {
+        Map<Long, Map<BlockPos, TransponderVolume>> chunks = LOADED.get(dimension);
+        if (chunks == null) {
+            MAX_DYNAMIC_DISTANCE.remove(dimension);
+            return;
+        }
+        double maximum = 0;
+        for (Map<BlockPos, TransponderVolume> entries : chunks.values()) {
+            for (TransponderVolume volume : entries.values()) {
+                if (volume.mode() == dev.nestaida.mtr4atc.common.TransponderMode.DYNAMIC) {
+                    var bands = volume.dynamicProfile().bands();
+                    maximum = Math.max(maximum, bands.get(bands.size() - 1).maximumDistanceMeters());
+                }
+            }
+        }
+        if (maximum > 0) MAX_DYNAMIC_DISTANCE.put(dimension, maximum);
+        else MAX_DYNAMIC_DISTANCE.remove(dimension);
+    }
+
+    public static void clear() {
+        LOADED.clear();
+        MAX_DYNAMIC_DISTANCE.clear();
+    }
 
     private static TransponderVolume volume(String dimension, TransponderBlockEntity entity) {
         BlockPos pos = entity.getPos();

@@ -24,14 +24,13 @@ public final class TscOccupancyDistance {
             double routeProgress,
             double searchHorizonMeters) {
         if (vehicle == null || snapshots == null || snapshots.size() < 2
-                || !Double.isFinite(routeProgress) || routeProgress < 0
+                || !Double.isFinite(routeProgress)
                 || !Double.isFinite(searchHorizonMeters) || searchHorizonMeters <= 0) {
             return Double.NaN;
         }
 
         var path = vehicle.vehicleExtraData.immutablePath;
-        if (path == null || path.isEmpty() || snapshots.get(0) == null || snapshots.get(1) == null)
-            return Double.NaN;
+        if (path == null || path.isEmpty()) return Double.NaN;
         double searchEnd = routeProgress + searchHorizonMeters;
         if (!Double.isFinite(searchEnd)) return Double.NaN;
 
@@ -56,6 +55,7 @@ public final class TscOccupancyDistance {
             for (int snapshotIndex = 0; snapshotIndex < 2; snapshotIndex++) {
                 Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>> snapshot =
                         snapshots.get(snapshotIndex);
+                if (snapshot == null) continue;
                 Object2ObjectAVLTreeMap<Position, VehiclePosition> bySecondPosition = snapshot.get(first);
                 if (bySecondPosition == null) continue;
                 VehiclePosition occupied = bySecondPosition.get(second);

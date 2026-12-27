@@ -46,15 +46,10 @@ Actions #407 confirmed these signatures in the actual resolved artifact:
 - The live occupancy index passed to `Vehicle.simulate(...)` is nested: `Position -> Position -> VehiclePosition`, held in an `ObjectArrayList` for the simulation pass.
 - `Position` exposes block coordinates through `getX()`, `getY()`, and `getZ()`.
 - `PathData` exposes `getRail()`, `getStartDistance()`, `getEndDistance()`, `isSameRail(...)`, `isOppositeRail(...)`, ordered endpoints, `isSignalBlocked(...)`, and `getSignalColors()`.
-Bytecode from Actions #409/#410 establishes the semantics, not merely the signatures:
+- The exact meaning of the `long` argument and returned distance from `getClosestOverlap` must be read from bytecode before use. Do not assume the argument is a consist ID or the result an absolute distance.
+- `Vehicle.railBlockedDistance(...)` is the internal reference implementation consuming the same maps, but it returns only a distance and does not directly expose the blocking consist ID.
 
-- `Vehicle.writeVehiclePositions` calls `VehiclePosition.addSegment(start, end, this.id)`; the third argument is the runtime consist ID.
-- `VehiclePosition.getClosestOverlap(start, end, reversePositions, excludedId)` skips segments whose ID equals `excludedId`. It returns the nearest gap from the direction-dependent query boundary, or `-1` when no segment overlaps the query interval. It is not an absolute route distance and does not return the other consist ID.
-- TSC's private `getBlockedBounds(path, routeStart, routeEnd)` clamps route-global distances to the current `PathData` and converts them to the physical rail coordinate interval, accounting for `PathData.reversePositions`.
-- TSC's `railBlockedDistance` iterates the vehicle's remaining `immutablePath`, queries both occupancy snapshots (indices 0 and 1), excludes the current vehicle ID, and adds the route-distance offset before returning. It also checks signal state and applies the transport mode's stopping-space margin.
-- The add-on adapter mirrors the occupancy portion only: it queries the same two snapshots and native path bounds, excludes self, and returns the physical gap to the nearest occupied interval. It intentionally does not include signal-block distance or stopping-space margins. The blocker ID is not exposed by the public `VehiclePosition` API, so this implementation reports distance, not a separate leading-consist ID.
-
-The adapter returns `NaN` if the path or either snapshot is unavailable; the dynamic profile then selects its configured unknown-safe value. A valid path with no occupied interval within the configured horizon returns positive infinity and selects the configured clear value.
+The follow-up CI task `inspectTscOccupancyBytecode` dumps the method bodies for `VehiclePosition` and `Vehicle` so the adapter can interpret TSC's existing occupancy data without a parallel tracker.
 
 ## Recommended server-authoritative hook
 
@@ -88,16 +83,6 @@ The resolved Modrinth 1.20.1 jar was inspected in Actions #407. The checks inclu
 
 Do not infer compatibility for a different MTR artifact from this result. Re-run the binary inspection whenever the MTR dependency coordinate changes.
 
-## Implementation status (Actions #410)
+## Decision
 
-The server-side `Vehicle.simulate(...)` hook now passes the exact TSC occupancy snapshots to `TscOccupancyDistance`. The adapter uses TSC's `getBlockedBounds` through a narrow Mixin invoker and `VehiclePosition.getClosestOverlap` directly. It only runs while at least one loaded dynamic terminal exists in the dimension, and its search horizon is the largest configured profile threshold.
-
-Dynamic terminal crossings now select their signed 32-bit output from the measured occupied-interval distance. Missing path/snapshot data remains unknown-safe; a valid search with no occupied interval is explicitly clear. Common tests cover distance-band selection and unavailable-observation fallback. Actions #410 passed common tests, the Fabric 1.20.1 build, exact binary inspection, and production JAR upload.
-
-Limitations still open:
-- The public TSC interval query does not expose the blocking consist ID; current output is nearest occupied-interval distance, not a separately reported consist identity.
-- Opposing occupancy on the same physical path is conservatively treated as an obstruction.
-- No live Minecraft world test has been performed. Validate the Mixin application and observed distances in a backed-up test world before treating dynamic mode as production-verified.
-- This adapter is specific to the exact resolved MTR/TSC API. Re-run binary inspection when the dependency changes.
-
-No public `Siding.iterateVehicles` assumption, custom occupancy tracker, Euclidean distance, or direct cross-thread vehicle mutation is acceptable.
+Proceed with a prototype Mixin design around server-side `Vehicle.simulate(...)`, but keep it behind the Fabric/MTR-version adapter. First perform exact binary verification against Modrinth `5cxaj3g8` and its resolved TSC dependency. No public `Siding.iterateVehicles` assumption, client-side sensor event, or direct cross-thread vehicle mutation is acceptable.

@@ -6,7 +6,9 @@
   "mixins": [
     "SimulatorMixin",
     "VehicleMixin",
-    "VehicleExtraDataInvoker"
+    "VehicleExtraDataInvoker",
+    "VehicleOccupancyInvoker",
+    "access.VehicleSchemaAccessor"
   ],
   "injectors": {
     "defaultRequire": 1
