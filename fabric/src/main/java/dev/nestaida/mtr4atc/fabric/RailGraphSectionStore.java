@@ -43,6 +43,23 @@ public final class RailGraphSectionStore {
         return List.copyOf(data.sections);
     }
 
+    public static synchronized List<Section> list(String dimension) throws IOException {
+        return load().stream().filter(section -> section.dimension.equals(dimension))
+                .map(RailGraphSectionStore::copy).toList();
+    }
+
+    private static Section copy(Section source) {
+        Section value = new Section();
+        value.dimension = source.dimension;
+        value.sectionId = source.sectionId;
+        value.graphRevision = source.graphRevision;
+        value.edges = new ArrayList<>(source.edges);
+        value.entryAnchors = new ArrayList<>(source.entryAnchors);
+        value.label = source.label;
+        value.enabled = source.enabled;
+        return value;
+    }
+
     public static synchronized void save(RailGraphSectionPlan plan) throws IOException {
         save(plan, null);
     }
