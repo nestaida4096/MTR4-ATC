@@ -50,6 +50,36 @@ class RailGraphSectionOccupancyTrackerTest {
         assertFalse(interlocking.reserve(Set.of(section), UUID.randomUUID()));
     }
 
+
+    @Test
+    void graphUnloadRetainsOccupancyAndReloadReconcilesWithoutFalseClear() {
+        RailNodeId first = new RailNodeId(0, 0, 0);
+        RailNodeId second = new RailNodeId(10, 0, 0);
+        RailGraphEdge edge = new RailGraphEdge(RailEdgeId.of(first, second), first, second,
+                false, false, false, List.of(first.center(), second.center()));
+        BlockSectionId section = new BlockSectionId("railsec-unload");
+        var available = new RailGraphSectionOccupancyTracker.SectionGeometry(section, List.of(edge), true);
+        var unavailable = new RailGraphSectionOccupancyTracker.SectionGeometry(section, List.of(), false);
+        GroundInterlocking interlocking = new GroundInterlocking();
+        RailGraphSectionOccupancyTracker tracker = new RailGraphSectionOccupancyTracker();
+        VehicleSnapshot onRail = new VehicleSnapshot("minecraft:overworld", 44, true, false, true,
+                4, 0.5, 0.5, List.of(), 1, List.of(new Vec3(4, 0.5, 0.5)));
+        tracker.update(onRail, List.of(available), interlocking);
+        assertTrue(interlocking.get(section).occupied());
+
+        VehicleSnapshot movedWhileGraphUnavailable = new VehicleSnapshot("minecraft:overworld", 44, true, false, true,
+                100, 0.5, 100, List.of(), 2, List.of(new Vec3(100, 0.5, 100)));
+        tracker.update(movedWhileGraphUnavailable, List.of(unavailable), interlocking);
+        assertTrue(interlocking.get(section).occupied(), "unavailable graph must not clear last known occupancy");
+        assertFalse(interlocking.isAvailable(section));
+        assertFalse(interlocking.reserve(Set.of(section), UUID.randomUUID()));
+
+        tracker.update(movedWhileGraphUnavailable, List.of(available), interlocking);
+        assertFalse(interlocking.get(section).occupied(), "fresh geometry and vehicle position allow safe reconciliation");
+        assertTrue(interlocking.isAvailable(section));
+        assertTrue(interlocking.reserve(Set.of(section), UUID.randomUUID()));
+    }
+
     @Test
     void offRouteSnapshotReleasesTrackedOccupancy() {
         RailNodeId first = new RailNodeId(0, 0, 0);
