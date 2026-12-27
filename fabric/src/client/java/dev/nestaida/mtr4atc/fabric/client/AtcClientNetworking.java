@@ -27,6 +27,25 @@ public final class AtcClientNetworking {
         });
     }
 
+    public static void manageGraphSections(int operation, List<String> sectionIds, boolean enabled,
+                                            long revision, List<String> edgeIds, String label) {
+        if (sectionIds == null || sectionIds.isEmpty() || sectionIds.size() > 128
+                || edgeIds == null || edgeIds.size() > 8192) return;
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeVarInt(7);
+        buf.writeVarInt(operation);
+        buf.writeVarInt(sectionIds.size());
+        sectionIds.forEach(value -> buf.writeString(value, 128));
+        if (operation == 0) buf.writeBoolean(enabled);
+        if (operation == 3 || operation == 4) {
+            buf.writeLong(revision);
+            buf.writeVarInt(edgeIds.size());
+            edgeIds.forEach(value -> buf.writeString(value, 256));
+        }
+        if (operation == 6) buf.writeString(label == null ? "" : label, 48);
+        ClientPlayNetworking.send(REQUEST, buf);
+    }
+
     public static void saveGraphSection(long revision, List<String> edgeIds) {
         if (edgeIds == null || edgeIds.isEmpty() || edgeIds.size() > 8192) return;
         PacketByteBuf buf = PacketByteBufs.create();
@@ -133,13 +152,25 @@ public final class AtcClientNetworking {
                 List<MapPoint> points = new ArrayList<>();
                 for (int point = 0; point < pointCount; point++)
                     points.add(new MapPoint(buf.readDouble(), buf.readDouble()));
-                graphEdges.add(new GraphEdge(id, List.copyOf(points)));
+                graphEdges.add(new GraphEdge(id, List.copyOf(points), buf.readString(128)));
             }
         } else {
             graphStatus = buf.readString(512);
         }
+        int graphSectionCount = bounded(buf.readVarInt(), 0, 256);
+        List<GraphSection> graphSections = new ArrayList<>();
+        int remainingEdges = 8192;
+        for (int i = 0; i < graphSectionCount; i++) {
+            String id = buf.readString(128), label = buf.readString(48);
+            boolean enabled = buf.readBoolean();
+            int count = bounded(buf.readVarInt(), 0, remainingEdges);
+            List<String> edgeIds = new ArrayList<>();
+            for (int j = 0; j < count; j++) edgeIds.add(buf.readString(256));
+            remainingEdges -= count;
+            graphSections.add(new GraphSection(id, label, enabled, List.copyOf(edgeIds)));
+        }
         return new Snapshot(status, sections, transponders, routes, graphAvailable, graphRevision,
-                graphTruncated, graphStatus, graphEdges);
+                graphTruncated, graphStatus, graphEdges, graphSections);
     }
 
     private static int bounded(int value, int min, int max) {
@@ -152,13 +183,14 @@ public final class AtcClientNetworking {
     public record Route(String id, boolean enabled, boolean ready, String transponderId, String protectedSection, String nextSection,
                         List<String> sections, List<String> conflicts) {}
     public record MapPoint(double x, double z) {}
-    public record GraphEdge(String id, List<MapPoint> points) {}
+    public record GraphEdge(String id, List<MapPoint> points, String sectionId) {}
+    public record GraphSection(String id, String label, boolean enabled, List<String> edgeIds) {}
     public record Snapshot(String status, List<Marker> sections, List<Transponder> transponders, List<Route> routes,
                            boolean graphAvailable, long graphRevision, boolean graphTruncated,
-                           String graphStatus, List<GraphEdge> graphEdges) {
+                           String graphStatus, List<GraphEdge> graphEdges, List<GraphSection> graphSections) {
         public Snapshot(String status, List<Marker> sections, List<Transponder> transponders, List<Route> routes) {
             this(status, sections, transponders, routes, false, -1, false,
-                    "Rail graph not requested", List.of());
+                    "Rail graph not requested", List.of(), List.of());
         }
     }
 }
