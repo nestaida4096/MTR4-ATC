@@ -21,6 +21,7 @@ public final class VehicleSnapshotBridge {
     private static final ArrayBlockingQueue<VehicleSnapshot> SERVER_EVENTS = new ArrayBlockingQueue<>(QUEUE_CAPACITY);
     private static final TransponderCrossingTracker CROSSINGS = new TransponderCrossingTracker();
     private static final Map<String, GroundState> GROUND = new HashMap<>();
+    private static final Map<String, Long> LAST_SERVER_EVENT = new HashMap<>();
     private static final List<RouteConfigStore.RouteConfig> PENDING_ROUTES = new ArrayList<>();
     private static final LongAdder droppedServerEvents = new LongAdder(), detectedCrossings = new LongAdder();
 
@@ -62,6 +63,13 @@ public final class VehicleSnapshotBridge {
         VehicleSnapshot snapshot;
         while ((snapshot = SERVER_EVENTS.poll()) != null) {
             String dimension = snapshot.dimension();
+            Long previousCapture = LAST_SERVER_EVENT.get(snapshot.key());
+            if (previousCapture != null && snapshot.capturedAtNanos() <= previousCapture) continue;
+            LAST_SERVER_EVENT.put(snapshot.key(), snapshot.capturedAtNanos());
+            if (now - snapshot.capturedAtNanos() > STALE_AFTER_NANOS) {
+                // A stale event must never clear occupancy or release a reservation.
+                continue;
+            }
             List<TransponderVolume> transponders = new ArrayList<>(TransponderRegistry.volumes(dimension));
             List<SectionVolume> blockSections = TrackSectionRegistry.volumes(dimension);
             GroundState ground = GROUND.computeIfAbsent(dimension, ignored -> new GroundState());
@@ -206,6 +214,7 @@ public final class VehicleSnapshotBridge {
         TransponderRegistry.clear();
         TrackSectionRegistry.clear();
         GROUND.clear();
+        LAST_SERVER_EVENT.clear();
         PENDING_ROUTES.clear();
         RailGraphSectionRuntime.clear();
         TscRailGraphBridge.clear();
