@@ -1,6 +1,8 @@
 package dev.nestaida.mtr4atc.fabric;
 
 import dev.nestaida.mtr4atc.common.DistanceSignalBand;
+import dev.nestaida.mtr4atc.common.DynamicBlockSignalBand;
+import dev.nestaida.mtr4atc.common.DynamicBlockSignalProfile;
 import dev.nestaida.mtr4atc.common.DynamicSignalProfile;
 import dev.nestaida.mtr4atc.common.TransponderMode;
 import net.minecraft.block.BlockState;
@@ -20,10 +22,9 @@ public final class TransponderBlockEntity extends BlockEntity {
     private String transponderId;
     private TransponderMode mode = TransponderMode.STATIC;
     private DynamicSignalProfile dynamicProfile;
+    private DynamicBlockSignalProfile dynamicBlockProfile;
     private UUID owner;
-    private double anchorX = Double.NaN;
-    private double anchorY = Double.NaN;
-    private double anchorZ = Double.NaN;
+    private double anchorX = Double.NaN, anchorY = Double.NaN, anchorZ = Double.NaN;
 
     public TransponderBlockEntity(BlockPos pos, BlockState state) {
         super(Mtr4AtcFabric.TRANSPONDER_ENTITY, pos, state);
@@ -31,16 +32,17 @@ public final class TransponderBlockEntity extends BlockEntity {
     }
 
     public int getSignalValue() {
-        return mode == TransponderMode.DYNAMIC && dynamicProfile != null ? dynamicProfile.unknownValue() : signalValue;
+        if (mode == TransponderMode.DYNAMIC && dynamicProfile != null) return dynamicProfile.unknownValue();
+        if (mode == TransponderMode.DYNAMIC_BLOCKS && dynamicBlockProfile != null) return dynamicBlockProfile.unknownValue();
+        return signalValue;
     }
     public String getTransponderId() { return transponderId; }
     public TransponderMode getMode() { return mode; }
     public DynamicSignalProfile getDynamicProfile() { return dynamicProfile; }
+    public DynamicBlockSignalProfile getDynamicBlockProfile() { return dynamicBlockProfile; }
     public UUID getOwner() { return owner; }
     public boolean isOwner(UUID playerId) { return owner != null && owner.equals(playerId); }
-    public void assignOwnerIfAbsent(UUID playerId) {
-        if (owner == null && playerId != null) { owner = playerId; markDirty(); }
-    }
+    public void assignOwnerIfAbsent(UUID playerId) { if (owner == null && playerId != null) { owner = playerId; markDirty(); } }
 
     public double getAnchorX() { return Double.isFinite(anchorX) ? anchorX : pos.getX() + 0.5; }
     public double getAnchorY() { return Double.isFinite(anchorY) ? anchorY : pos.getY() + 1.0; }
@@ -48,27 +50,28 @@ public final class TransponderBlockEntity extends BlockEntity {
 
     public void setAnchor(double x, double y, double z) {
         if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
-                || x < pos.getX() || x > pos.getX() + 1
-                || y < pos.getY() + 1 || y > pos.getY() + 2
-                || z < pos.getZ() || z > pos.getZ() + 1) {
+                || x < pos.getX() || x > pos.getX() + 1 || y < pos.getY() + 1 || y > pos.getY() + 2
+                || z < pos.getZ() || z > pos.getZ() + 1)
             throw new IllegalArgumentException("Anchor must be within the rail-height cell directly above the terminal");
-        }
-        anchorX = x; anchorY = y; anchorZ = z;
-        refresh();
+        anchorX = x; anchorY = y; anchorZ = z; refresh();
     }
 
     public void configure(String id, int value) { configureStatic(id, value); }
     public void configureStatic(String id, int value) {
-        validateId(id);
-        transponderId = id; signalValue = value; mode = TransponderMode.STATIC; dynamicProfile = null;
-        refresh();
+        validateId(id); transponderId = id; signalValue = value; mode = TransponderMode.STATIC;
+        dynamicProfile = null; dynamicBlockProfile = null; refresh();
     }
     public void configureDynamic(String id, DynamicSignalProfile profile) {
         validateId(id);
         if (profile == null) throw new IllegalArgumentException("dynamic profile must not be null");
-        transponderId = id; mode = TransponderMode.DYNAMIC; dynamicProfile = profile;
-        signalValue = profile.unknownValue();
-        refresh();
+        transponderId = id; mode = TransponderMode.DYNAMIC; dynamicProfile = profile; dynamicBlockProfile = null;
+        signalValue = profile.unknownValue(); refresh();
+    }
+    public void configureDynamicBlocks(String id, DynamicBlockSignalProfile profile) {
+        validateId(id);
+        if (profile == null) throw new IllegalArgumentException("dynamic block profile must not be null");
+        transponderId = id; mode = TransponderMode.DYNAMIC_BLOCKS; dynamicBlockProfile = profile; dynamicProfile = null;
+        signalValue = profile.unknownValue(); refresh();
     }
     private static void validateId(String id) {
         if (id == null || id.isBlank()) throw new IllegalArgumentException("transponder id must not be blank");
@@ -81,8 +84,7 @@ public final class TransponderBlockEntity extends BlockEntity {
         }
     }
 
-    @Override
-    protected void writeNbt(NbtCompound nbt) {
+    @Override protected void writeNbt(NbtCompound nbt) {
         super.writeNbt(nbt);
         nbt.putInt("SignalValue", signalValue);
         nbt.putString("TransponderId", transponderId);
@@ -98,15 +100,23 @@ public final class TransponderBlockEntity extends BlockEntity {
             for (DistanceSignalBand band : dynamicProfile.bands()) {
                 NbtCompound entry = new NbtCompound();
                 entry.putDouble("MaximumDistance", band.maximumDistanceMeters());
-                entry.putInt("SignalValue", band.signalValue());
-                bands.add(entry);
+                entry.putInt("SignalValue", band.signalValue()); bands.add(entry);
             }
             nbt.put("DistanceBands", bands);
+        } else if (mode == TransponderMode.DYNAMIC_BLOCKS && dynamicBlockProfile != null) {
+            nbt.putInt("BlockClearValue", dynamicBlockProfile.clearValue());
+            nbt.putInt("BlockUnknownValue", dynamicBlockProfile.unknownValue());
+            NbtList bands = new NbtList();
+            for (DynamicBlockSignalBand band : dynamicBlockProfile.bands()) {
+                NbtCompound entry = new NbtCompound();
+                entry.putInt("MaximumBlockCount", band.maximumBlockCount());
+                entry.putInt("SignalValue", band.signalValue()); bands.add(entry);
+            }
+            nbt.put("BlockCountBands", bands);
         }
     }
 
-    @Override
-    public void readNbt(NbtCompound nbt) {
+    @Override public void readNbt(NbtCompound nbt) {
         super.readNbt(nbt);
         signalValue = nbt.getInt("SignalValue");
         String storedId = nbt.contains("TransponderId") ? nbt.getString("TransponderId") : "";
@@ -116,9 +126,10 @@ public final class TransponderBlockEntity extends BlockEntity {
         anchorX = nbt.contains("AnchorX") ? nbt.getDouble("AnchorX") : Double.NaN;
         anchorY = nbt.contains("AnchorY") ? nbt.getDouble("AnchorY") : Double.NaN;
         anchorZ = nbt.contains("AnchorZ") ? nbt.getDouble("AnchorZ") : Double.NaN;
-        mode = TransponderMode.STATIC; dynamicProfile = null;
-        if (nbt.contains("Mode") && "DYNAMIC".equals(nbt.getString("Mode"))) {
-            try {
+        mode = TransponderMode.STATIC; dynamicProfile = null; dynamicBlockProfile = null;
+        String storedMode = nbt.getString("Mode");
+        try {
+            if ("DYNAMIC".equals(storedMode)) {
                 NbtList entries = nbt.getList("DistanceBands", NbtElement.COMPOUND_TYPE);
                 List<DistanceSignalBand> bands = new ArrayList<>();
                 for (int i = 0; i < entries.size(); i++) {
@@ -127,9 +138,18 @@ public final class TransponderBlockEntity extends BlockEntity {
                 }
                 dynamicProfile = new DynamicSignalProfile(bands, nbt.getInt("ClearValue"), nbt.getInt("UnknownValue"));
                 mode = TransponderMode.DYNAMIC;
-            } catch (RuntimeException invalidProfile) {
-                mode = TransponderMode.STATIC; dynamicProfile = null;
+            } else if ("DYNAMIC_BLOCKS".equals(storedMode)) {
+                NbtList entries = nbt.getList("BlockCountBands", NbtElement.COMPOUND_TYPE);
+                List<DynamicBlockSignalBand> bands = new ArrayList<>();
+                for (int i = 0; i < entries.size(); i++) {
+                    NbtCompound entry = entries.getCompound(i);
+                    bands.add(new DynamicBlockSignalBand(entry.getInt("MaximumBlockCount"), entry.getInt("SignalValue")));
+                }
+                dynamicBlockProfile = new DynamicBlockSignalProfile(bands, nbt.getInt("BlockClearValue"), nbt.getInt("BlockUnknownValue"));
+                mode = TransponderMode.DYNAMIC_BLOCKS;
             }
+        } catch (RuntimeException invalidProfile) {
+            mode = TransponderMode.STATIC; dynamicProfile = null; dynamicBlockProfile = null;
         }
     }
 }

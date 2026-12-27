@@ -1,6 +1,7 @@
 package dev.nestaida.mtr4atc.fabric;
 
 import dev.nestaida.mtr4atc.common.SignalValue;
+import dev.nestaida.mtr4atc.common.TransponderMode;
 import dev.nestaida.mtr4atc.common.TransponderVolume;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
@@ -17,6 +18,7 @@ import java.util.concurrent.ConcurrentMap;
 public final class TransponderRegistry {
     private static final Map<String, Map<Long, Map<BlockPos, TransponderVolume>>> LOADED = new HashMap<>();
     private static final ConcurrentMap<String, Double> MAX_DYNAMIC_DISTANCE = new ConcurrentHashMap<>();
+    private static final ConcurrentMap<String, Integer> MAX_DYNAMIC_BLOCK_COUNT = new ConcurrentHashMap<>();
     private TransponderRegistry() {}
 
     public static void onChunkLoad(ServerWorld world, WorldChunk chunk) {
@@ -24,11 +26,10 @@ public final class TransponderRegistry {
         long chunkKey = chunk.getPos().toLong();
         Map<BlockPos, TransponderVolume> entries = new HashMap<>();
         chunk.getBlockEntities().values().forEach(entity -> {
-            if (entity instanceof TransponderBlockEntity transponder)
-                entries.put(entity.getPos().toImmutable(), volume(dimension, transponder));
+            if (entity instanceof TransponderBlockEntity transponder) entries.put(entity.getPos().toImmutable(), volume(dimension, transponder));
         });
         LOADED.computeIfAbsent(dimension, ignored -> new HashMap<>()).put(chunkKey, entries);
-        recomputeMaximumDynamicDistanceMeters(dimension);
+        recomputeMaximums(dimension);
     }
     public static void onChunkUnload(ServerWorld world, WorldChunk chunk) {
         String dimension = mtrDimension(world);
@@ -36,7 +37,7 @@ public final class TransponderRegistry {
         if (chunks == null) return;
         chunks.remove(chunk.getPos().toLong());
         if (chunks.isEmpty()) LOADED.remove(dimension);
-        recomputeMaximumDynamicDistanceMeters(dimension);
+        recomputeMaximums(dimension);
     }
     public static void refresh(ServerWorld world, TransponderBlockEntity entity) {
         if (world == null || entity == null || entity.isRemoved()) return;
@@ -46,7 +47,7 @@ public final class TransponderRegistry {
         Map<BlockPos, TransponderVolume> entries = chunks.get(chunkKey);
         if (entries == null) return;
         entries.put(entity.getPos().toImmutable(), volume(dimension, entity));
-        recomputeMaximumDynamicDistanceMeters(dimension);
+        recomputeMaximums(dimension);
     }
     public static void remove(ServerWorld world, BlockPos pos) {
         if (world == null) return;
@@ -54,7 +55,7 @@ public final class TransponderRegistry {
         Map<Long, Map<BlockPos, TransponderVolume>> chunks = LOADED.get(dimension);
         if (chunks == null) return;
         Map<BlockPos, TransponderVolume> entries = chunks.get(new ChunkPos(pos).toLong());
-        if (entries != null) { entries.remove(pos); recomputeMaximumDynamicDistanceMeters(dimension); }
+        if (entries != null) { entries.remove(pos); recomputeMaximums(dimension); }
     }
     public static List<TransponderVolume> volumes(String dimension) {
         Map<Long, Map<BlockPos, TransponderVolume>> chunks = LOADED.get(dimension);
@@ -63,24 +64,25 @@ public final class TransponderRegistry {
         chunks.values().forEach(entries -> result.addAll(entries.values()));
         return List.copyOf(result);
     }
-    public static double maximumDynamicDistanceMeters(String dimension) {
-        return MAX_DYNAMIC_DISTANCE.getOrDefault(dimension, 0.0);
-    }
-    private static void recomputeMaximumDynamicDistanceMeters(String dimension) {
-        Map<Long, Map<BlockPos, TransponderVolume>> chunks = LOADED.get(dimension);
-        if (chunks == null) { MAX_DYNAMIC_DISTANCE.remove(dimension); return; }
-        double maximum = 0;
-        for (Map<BlockPos, TransponderVolume> entries : chunks.values())
-            for (TransponderVolume volume : entries.values())
-                if (volume.mode() == dev.nestaida.mtr4atc.common.TransponderMode.DYNAMIC)
-                    maximum = Math.max(maximum, volume.dynamicProfile().bands()
-                            .get(volume.dynamicProfile().bands().size() - 1).maximumDistanceMeters());
-        if (maximum > 0) MAX_DYNAMIC_DISTANCE.put(dimension, maximum);
-        else MAX_DYNAMIC_DISTANCE.remove(dimension);
-    }
-    public static void clear() { LOADED.clear(); MAX_DYNAMIC_DISTANCE.clear(); }
+    public static double maximumDynamicDistanceMeters(String dimension) { return MAX_DYNAMIC_DISTANCE.getOrDefault(dimension, 0.0); }
+    public static int maximumDynamicBlockCount(String dimension) { return MAX_DYNAMIC_BLOCK_COUNT.getOrDefault(dimension, 0); }
 
-    /** TSC Simulator.dimension uses namespace/path, not Minecraft Identifier#toString()'s namespace:path. */
+    private static void recomputeMaximums(String dimension) {
+        Map<Long, Map<BlockPos, TransponderVolume>> chunks = LOADED.get(dimension);
+        if (chunks == null) { MAX_DYNAMIC_DISTANCE.remove(dimension); MAX_DYNAMIC_BLOCK_COUNT.remove(dimension); return; }
+        double maximumDistance = 0;
+        int maximumBlocks = 0;
+        for (Map<BlockPos, TransponderVolume> entries : chunks.values()) for (TransponderVolume volume : entries.values()) {
+            if (volume.mode() == TransponderMode.DYNAMIC)
+                maximumDistance = Math.max(maximumDistance, volume.dynamicProfile().bands().get(volume.dynamicProfile().bands().size() - 1).maximumDistanceMeters());
+            else if (volume.mode() == TransponderMode.DYNAMIC_BLOCKS)
+                maximumBlocks = Math.max(maximumBlocks, volume.dynamicBlockProfile().maximumBlockCount());
+        }
+        if (maximumDistance > 0) MAX_DYNAMIC_DISTANCE.put(dimension, maximumDistance); else MAX_DYNAMIC_DISTANCE.remove(dimension);
+        if (maximumBlocks > 0) MAX_DYNAMIC_BLOCK_COUNT.put(dimension, maximumBlocks); else MAX_DYNAMIC_BLOCK_COUNT.remove(dimension);
+    }
+    public static void clear() { LOADED.clear(); MAX_DYNAMIC_DISTANCE.clear(); MAX_DYNAMIC_BLOCK_COUNT.clear(); }
+
     private static String mtrDimension(ServerWorld world) {
         var id = world.getRegistryKey().getValue();
         return id.getNamespace() + "/" + id.getPath();
@@ -89,9 +91,8 @@ public final class TransponderRegistry {
     private static TransponderVolume volume(String dimension, TransponderBlockEntity entity) {
         double x = entity.getAnchorX(), y = entity.getAnchorY(), z = entity.getAnchorZ();
         return new TransponderVolume(dimension, entity.getTransponderId(),
-                x - 0.22, y - 0.45, z - 0.22,
-                x + 0.22, y + 0.95, z + 0.22,
+                x - 0.22, y - 0.45, z - 0.22, x + 0.22, y + 0.95, z + 0.22,
                 new SignalValue(entity.getSignalValue()), 0, 0, 0, false,
-                entity.getMode(), entity.getDynamicProfile());
+                entity.getMode(), entity.getDynamicProfile(), entity.getDynamicBlockProfile());
     }
 }
