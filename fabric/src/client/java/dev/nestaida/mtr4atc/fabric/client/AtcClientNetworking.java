@@ -36,9 +36,12 @@ public final class AtcClientNetworking {
         buf.writeVarInt(operation);
         buf.writeVarInt(sectionIds.size());
         sectionIds.forEach(value -> buf.writeString(value, 128));
-        if (operation == 0) buf.writeBoolean(enabled);
-        if (operation == 3 || operation == 4) {
+        if (operation == 0) {
+            buf.writeBoolean(enabled);
             buf.writeLong(revision);
+        }
+        if (operation == 3 || operation == 4 || operation == 5) buf.writeLong(revision);
+        if (operation == 3 || operation == 4) {
             buf.writeVarInt(edgeIds.size());
             edgeIds.forEach(value -> buf.writeString(value, 256));
         }
