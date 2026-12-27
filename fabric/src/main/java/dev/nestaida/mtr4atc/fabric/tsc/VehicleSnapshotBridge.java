@@ -20,6 +20,8 @@ import org.mtr.core.simulation.Simulator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.lang.reflect.Field;
+import java.util.Map;
 import java.util.concurrent.atomic.LongAdder;
 
 /**
@@ -38,6 +40,7 @@ public final class VehicleSnapshotBridge {
             new VehicleSnapshotEventGate(STALE_AFTER_NANOS);
     private static final LongAdder droppedServerEvents = new LongAdder();
     private static final LongAdder detectedCrossings = new LongAdder();
+    private static volatile Field sidingVehicleMapField;
 
     private VehicleSnapshotBridge() {}
 
@@ -93,7 +96,7 @@ public final class VehicleSnapshotBridge {
      */
     public static void captureActiveVehicles(Simulator simulator) {
         if (simulator == null) return;
-        simulator.sidings.forEach(siding -> siding.iterateVehicles(vehicle -> {
+        simulator.sidings.forEach(siding -> forEachActiveVehicle(siding, vehicle -> {
             if (!vehicle.getIsOnRoute()) {
                 VehicleCommandDispatcher.unregister(simulator.dimension, vehicle.getId());
                 return;
@@ -107,6 +110,38 @@ public final class VehicleSnapshotBridge {
                     head.x(), head.y(), head.z(), cars, System.nanoTime(), List.of(), Double.NaN);
             VehicleCommandDispatcher.register(vehicle, simulator, snapshot);
         }));
+    }
+
+    /**
+     * MTR 4.0.5's embedded TSC version does not expose Siding.iterateVehicles().
+     * Read its private vehicleIdMap through a cached reflective accessor so the
+     * diagnostic command works across the pinned API without compile-time coupling.
+     */
+    private static void forEachActiveVehicle(Object siding, java.util.function.Consumer<Vehicle> consumer) {
+        try {
+            Field field = sidingVehicleMapField;
+            if (field == null) {
+                field = siding.getClass().getDeclaredField("vehicleIdMap");
+                field.setAccessible(true);
+                sidingVehicleMapField = field;
+            }
+            Object value = field.get(siding);
+            if (value instanceof Map<?, ?> vehicles) {
+                vehicles.values().forEach(vehicle -> {
+                    if (vehicle instanceof Vehicle mtrVehicle) consumer.accept(mtrVehicle);
+                });
+            } else if (value instanceof Iterable<?> vehicles) {
+                vehicles.forEach(vehicle -> {
+                    if (vehicle instanceof Vehicle mtrVehicle) consumer.accept(mtrVehicle);
+                });
+            } else {
+                Mtr4AtcFabric.LOGGER.warn("Unsupported MTR siding vehicle map type: {}",
+                        value == null ? "null" : value.getClass().getName());
+            }
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            Mtr4AtcFabric.LOGGER.error("Unable to enumerate active MTR vehicles from siding {}",
+                    siding.getClass().getName(), exception);
+        }
     }
 
     /** Must be called on the logical server thread. */
