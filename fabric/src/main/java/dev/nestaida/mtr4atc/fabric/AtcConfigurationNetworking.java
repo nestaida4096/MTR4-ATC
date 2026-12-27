@@ -115,13 +115,14 @@ public final class AtcConfigurationNetworking {
                 int conflictCount = bounded(buf.readVarInt(), 0, MAX_SELECTIONS, "conflict count");
                 for (int i = 0; i < conflictCount; i++) conflicts.add(buf.readString(128));
             }
+            String finalOldRouteId = oldRouteId;
             long finalGraphRevision = graphRevision;
             double finalPageCenterX = pageCenterX, finalPageCenterZ = pageCenterZ, finalPageRadius = pageRadius;
             String finalTransponderId = transponderId, finalProtectedId = protectedSectionId, finalNextId = nextSectionId;
             int finalSectionOperation = sectionOperation;
             boolean finalSectionEnabled = sectionEnabled;
             String finalSectionLabel = sectionLabel;
-            server.execute(() -> handle(player, action, oldRouteId, enabled, finalTransponderId,
+            server.execute(() -> handle(player, action, finalOldRouteId, enabled, finalTransponderId,
                     routeSectionIds, finalProtectedId, finalNextId, sectionMarkers, conflicts, finalGraphRevision,
                     finalPageCenterX, finalPageCenterZ, finalPageRadius, finalSectionOperation,
                     sectionOperationIds, operationEdges, finalSectionEnabled, finalSectionLabel));
