@@ -18,6 +18,8 @@ public final class RailGraphSectionRuntime {
     private static final Map<String, CachedGeometry> GEOMETRIES = new ConcurrentHashMap<>();
     private static final Map<String, Set<BlockSectionId>> KNOWN_SECTION_IDS = new ConcurrentHashMap<>();
     private static final Map<String, String> ROUTE_SIGNATURES = new ConcurrentHashMap<>();
+    private static final Map<String, BlockSectionId> GRAPH_ROUTE_SECTIONS = new ConcurrentHashMap<>();
+    private static final Map<String, Set<String>> GRAPH_ROUTES_BY_DIMENSION = new ConcurrentHashMap<>();
     private static final Set<String> CUSTOM_ROUTE_OVERRIDES = ConcurrentHashMap.newKeySet();
 
     private RailGraphSectionRuntime() {}
@@ -45,6 +47,7 @@ public final class RailGraphSectionRuntime {
         Map<RailEdgeId, String> sectionByEdge = cachedGeometry.sectionByEdge;
 
         List<TransponderVolume> virtualTransponders = new ArrayList<>();
+        Set<String> currentGraphRouteIds = new HashSet<>();
         for (RailGraphSectionStore.Section stored : store.sections) {
             if (!dimension.equals(stored.dimension)) continue;
             RailGraphSectionOccupancyTracker.SectionGeometry geometry = byId.get(stored.sectionId);
@@ -58,6 +61,8 @@ public final class RailGraphSectionRuntime {
                 Vec3 approach = externalApproachPoint(graph, selectedEdges, node, anchor.approachEdge);
                 if (approach == null) continue;
                 String routeId = routeId(stored.sectionId, anchor.transponderId);
+                currentGraphRouteIds.add(routeId);
+                GRAPH_ROUTE_SECTIONS.put(routeId, sectionId);
                 BlockSectionId nextSection = nextSection(graph, stored, anchor, sectionByEdge);
                 String routeSignature = nextSection == null ? "-" : nextSection.value();
                 boolean defaultConfigured = routes.isConfigured(routeId);
@@ -98,6 +103,20 @@ public final class RailGraphSectionRuntime {
                         approach.x() - radius, approach.y() - radius, approach.z() - radius,
                         approach.x() + radius, approach.y() + radius, approach.z() + radius,
                         new SignalValue(0), directionX, directionY, directionZ, true));
+            }
+        }
+        Set<String> previousGraphRoutes = GRAPH_ROUTES_BY_DIMENSION.put(dimension, Set.copyOf(currentGraphRouteIds));
+        if (previousGraphRoutes != null) {
+            for (String removedRoute : previousGraphRoutes) {
+                if (currentGraphRouteIds.contains(removedRoute)) continue;
+                BlockSectionId section = GRAPH_ROUTE_SECTIONS.get(removedRoute);
+                if (routes.isActive(removedRoute)) {
+                    if (section != null) interlocking.setAvailable(section, false);
+                    continue;
+                }
+                if (routes.isConfigured(removedRoute)) routes.unregister(removedRoute);
+                ROUTE_SIGNATURES.remove(removedRoute);
+                GRAPH_ROUTE_SECTIONS.remove(removedRoute);
             }
         }
         return List.copyOf(virtualTransponders);
@@ -340,6 +359,8 @@ public final class RailGraphSectionRuntime {
         GEOMETRIES.clear();
         KNOWN_SECTION_IDS.clear();
         ROUTE_SIGNATURES.clear();
+        GRAPH_ROUTE_SECTIONS.clear();
+        GRAPH_ROUTES_BY_DIMENSION.clear();
         CUSTOM_ROUTE_OVERRIDES.clear();
     }
 
