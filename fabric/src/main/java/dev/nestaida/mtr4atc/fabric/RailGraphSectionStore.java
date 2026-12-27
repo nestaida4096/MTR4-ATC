@@ -97,7 +97,8 @@ public final class RailGraphSectionStore {
         section.edges = selected.stream().sorted().toList();
         section.entryAnchors = new ArrayList<>();
         plan.entryAnchors().forEach(anchor -> section.entryAnchors.add(new EntryAnchor(
-                anchor.transponderId(), anchor.node().x(), anchor.node().y(), anchor.node().z(), anchor.externalConnections())));
+                anchor.transponderId(), anchor.node().x(), anchor.node().y(), anchor.node().z(), anchor.externalConnections(),
+                anchor.approachEdge() == null ? null : anchor.approachEdge().value())));
         section.enabled = true;
         section.label = "閉塞 " + (sections.size() + 1);
         if (replaceSectionId != null) {
@@ -173,9 +174,9 @@ public final class RailGraphSectionStore {
         copy.enabled = false;
         for (EntryAnchor anchor : source.entryAnchors) {
             String id = "vtx-" + UUID.nameUUIDFromBytes((dimension + "|" + copy.sectionId + "|" +
-                    anchor.x + "," + anchor.y + "," + anchor.z).getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                    anchor.x + "," + anchor.y + "," + anchor.z + "|" + anchor.approachEdge).getBytes(java.nio.charset.StandardCharsets.UTF_8))
                     .toString().replace("-", "");
-            copy.entryAnchors.add(new EntryAnchor(id, anchor.x, anchor.y, anchor.z, anchor.externalConnections));
+            copy.entryAnchors.add(new EntryAnchor(id, anchor.x, anchor.y, anchor.z, anchor.externalConnections, anchor.approachEdge));
         }
         sections.add(copy);
         persist(sections);
@@ -221,10 +222,10 @@ public final class RailGraphSectionStore {
         List<EntryAnchor> result = new ArrayList<>();
         for (var anchor : plan.entryAnchors()) {
             String id = "vtx-" + UUID.nameUUIDFromBytes((plan.dimension() + "|" + sectionId + "|" +
-                    anchor.node().value()).getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                    anchor.node().value() + "|" + (anchor.approachEdge() == null ? "" : anchor.approachEdge().value())).getBytes(java.nio.charset.StandardCharsets.UTF_8))
                     .toString().replace("-", "");
             result.add(new EntryAnchor(id, anchor.node().x(), anchor.node().y(), anchor.node().z(),
-                    anchor.externalConnections()));
+                    anchor.externalConnections(), anchor.approachEdge() == null ? null : anchor.approachEdge().value()));
         }
         return result;
     }
@@ -264,8 +265,10 @@ public final class RailGraphSectionStore {
         public String transponderId;
         public long x, y, z;
         public int externalConnections;
-        public EntryAnchor(String id, long x, long y, long z, int externalConnections) {
-            this.transponderId = id; this.x = x; this.y = y; this.z = z; this.externalConnections = externalConnections;
+        public String approachEdge;
+        public EntryAnchor(String id, long x, long y, long z, int externalConnections, String approachEdge) {
+            this.transponderId = id; this.x = x; this.y = y; this.z = z;
+            this.externalConnections = externalConnections; this.approachEdge = approachEdge;
         }
     }
 }
