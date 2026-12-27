@@ -75,6 +75,7 @@ public final class TransponderRegistry {
         return new TransponderVolume(dimension, entity.getTransponderId(),
                 pos.getX(), pos.getY(), pos.getZ(),
                 pos.getX() + 1.0, pos.getY() + 1.0, pos.getZ() + 1.0,
-                new SignalValue(entity.getSignalValue()));
+                new SignalValue(entity.getSignalValue()), 0, 0, 0, false,
+                entity.getMode(), entity.getDynamicProfile());
     }
 }

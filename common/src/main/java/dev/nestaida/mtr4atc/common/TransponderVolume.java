@@ -10,18 +10,31 @@ public record TransponderVolume(
         double maxX, double maxY, double maxZ,
         SignalValue output,
         double directionX, double directionY, double directionZ,
-        boolean directional
+        boolean directional,
+        TransponderMode mode,
+        DynamicSignalProfile dynamicProfile
 ) {
     public TransponderVolume(String dimension, String transponderId,
             double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
             SignalValue output) {
-        this(dimension, transponderId, minX, minY, minZ, maxX, maxY, maxZ, output, 0, 0, 0, false);
+        this(dimension, transponderId, minX, minY, minZ, maxX, maxY, maxZ,
+                output, 0, 0, 0, false, TransponderMode.STATIC, null);
+    }
+
+    public TransponderVolume(String dimension, String transponderId,
+            double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+            SignalValue output, double directionX, double directionY, double directionZ,
+            boolean directional) {
+        this(dimension, transponderId, minX, minY, minZ, maxX, maxY, maxZ,
+                output, directionX, directionY, directionZ, directional, TransponderMode.STATIC, null);
     }
 
     public TransponderVolume {
         if (dimension == null || dimension.isBlank()) throw new IllegalArgumentException("dimension must not be blank");
         if (transponderId == null || transponderId.isBlank()) throw new IllegalArgumentException("transponderId must not be blank");
         Objects.requireNonNull(output, "output");
+        Objects.requireNonNull(mode, "mode");
+        if (mode == TransponderMode.DYNAMIC) Objects.requireNonNull(dynamicProfile, "dynamicProfile");
         if (!Double.isFinite(minX) || !Double.isFinite(minY) || !Double.isFinite(minZ)
                 || !Double.isFinite(maxX) || !Double.isFinite(maxY) || !Double.isFinite(maxZ)
                 || minX >= maxX || minY >= maxY || minZ >= maxZ
@@ -29,6 +42,11 @@ public record TransponderVolume(
             throw new IllegalArgumentException("Invalid transponder bounds or direction");
         if (directional && directionX * directionX + directionY * directionY + directionZ * directionZ < 1.0E-12)
             throw new IllegalArgumentException("Directional transponder requires a non-zero direction");
+    }
+
+    /** Until an authoritative dynamic observation is available, always choose the configured safe value. */
+    public SignalValue outputWhenObservationUnavailable() {
+        return mode == TransponderMode.STATIC ? output : new SignalValue(dynamicProfile.unknownValue());
     }
 
     public boolean acceptsDirection(double dx, double dy, double dz) {
