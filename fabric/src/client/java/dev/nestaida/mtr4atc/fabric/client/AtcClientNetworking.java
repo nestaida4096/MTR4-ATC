@@ -66,6 +66,12 @@ public final class AtcClientNetworking {
         ClientPlayNetworking.send(REQUEST, buf);
     }
 
+    public static void refreshGraphOverview() {
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeVarInt(9);
+        ClientPlayNetworking.send(REQUEST, buf);
+    }
+
     public static void refresh() {
         PacketByteBuf buf = PacketByteBufs.create();
         buf.writeVarInt(0);
@@ -151,11 +157,18 @@ public final class AtcClientNetworking {
         boolean graphAvailable = buf.readBoolean();
         long graphRevision = -1;
         boolean graphTruncated = false;
+        boolean graphOverview = false;
+        double graphMinX = Double.NaN, graphMaxX = Double.NaN, graphMinZ = Double.NaN, graphMaxZ = Double.NaN;
         String graphStatus = "";
         List<GraphEdge> graphEdges = new ArrayList<>();
         if (graphAvailable) {
             graphRevision = buf.readLong();
             graphTruncated = buf.readBoolean();
+            graphOverview = buf.readBoolean();
+            graphMinX = buf.readDouble();
+            graphMaxX = buf.readDouble();
+            graphMinZ = buf.readDouble();
+            graphMaxZ = buf.readDouble();
             int graphCount = bounded(buf.readVarInt(), 0, 4096);
             for (int i = 0; i < graphCount; i++) {
                 String id = buf.readString(256);
@@ -183,7 +196,8 @@ public final class AtcClientNetworking {
             graphSections.add(new GraphSection(id, label, enabled, totalEdgeCount));
         }
         return new Snapshot(status, sections, transponders, routes, graphAvailable, graphRevision,
-                graphTruncated, graphStatus, graphEdges, graphSections);
+                graphTruncated, graphOverview, graphMinX, graphMaxX, graphMinZ, graphMaxZ,
+                graphStatus, graphEdges, graphSections);
     }
 
     private static int bounded(int value, int min, int max) {
@@ -203,9 +217,11 @@ public final class AtcClientNetworking {
     public record GraphSection(String id, String label, boolean enabled, int totalEdgeCount) {}
     public record Snapshot(String status, List<Marker> sections, List<Transponder> transponders, List<Route> routes,
                            boolean graphAvailable, long graphRevision, boolean graphTruncated,
+                           boolean graphOverview, double graphMinX, double graphMaxX, double graphMinZ, double graphMaxZ,
                            String graphStatus, List<GraphEdge> graphEdges, List<GraphSection> graphSections) {
         public Snapshot(String status, List<Marker> sections, List<Transponder> transponders, List<Route> routes) {
-            this(status, sections, transponders, routes, false, -1, false,
+            this(status, sections, transponders, routes, false, -1, false, false,
+                    Double.NaN, Double.NaN, Double.NaN, Double.NaN,
                     "Rail graph not requested", List.of(), List.of());
         }
     }
