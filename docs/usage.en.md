@@ -106,6 +106,8 @@ config/mtr4-atc/
 - Values are JSON filenames under `scripts/`; paths escaping that directory are rejected.
 - Keys in `signals` are signed 32-bit integers encoded as strings.
 - `powerLevel` and `speedTarget` are optional. `speedTarget` is a maximum speed in km/h (e.g. `60.0` = 60 km/h), converted internally to MTR's m/ms. A known signal action without `speedTarget` clears the ATC cap; an unknown signal key leaves the previous state unchanged. The cap is enforced after each MTR simulation step and only clamps when MTR's own speed is higher.
+
+For legacy values expressed in metres per game tick at 20 ticks/second, convert to km/h by multiplying by 72 (for example, `0.347222...` becomes `25.0`).
 - Current limits: 64 KiB manifest, 256 vehicles, 64 KiB and 256 signals per profile.
 - An invalid file disables the complete profile set.
 
@@ -158,8 +160,7 @@ Remaining work:
 - Validate dynamic distance direction, branches, and boundary cases in a real test world.
 - Exact same-direction leading-consist distance remains unsupported unless TSC exposes the occupying consist ID, direction, and signal-reservation state.
 - Select an isolated JavaScript runtime with enforceable resource limits for untrusted scripts.
-- Implement approved resource-pack manifest transfer, hash verification, and server-owned cache.
-- Implement the isolated JavaScript runtime and approved resource-pack script transfer/cache.
+- Complete the resource-pack transfer lifecycle: server acknowledgement, retry/resubmission after reload, revocation behavior, and integration tests. Approval, hash verification, and bounded server-side caching are implemented; uploaded scripts are not executed.
 
 The active runtime is centered on manually placed terminals and uses MTR/TSC as the authority for vehicle/path observations. CI does not launch Minecraft.
 
