@@ -147,6 +147,7 @@ public final class RailGraphSectionManagementScreen extends UiEngineScreen {
 
     private void merge() {
         if (selected.size() < 2) { status("統合する閉塞を2件以上選択してください。"); return; }
+        if (selected.size() > 128) { status("一度に統合できる閉塞は最大128件です。"); return; }
         AtcClientNetworking.manageGraphSections(5, selectedIds(), false,
                 snapshot.graphRevision(), List.of(), "");
         status("閉塞の接続性・在線・進路参照をサーバーで検証しています...");
