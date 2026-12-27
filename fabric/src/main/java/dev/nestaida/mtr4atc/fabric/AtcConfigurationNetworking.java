@@ -585,7 +585,10 @@ public final class AtcConfigurationNetworking {
         PacketByteBuf out = PacketByteBufs.create();
         out.writeString(status, 512);
         List<Map.Entry<String, BlockPos>> sentSections = sectionPositions.entrySet().stream().limit(4096).toList();
-        List<TransponderEntry> sentTransponders = transponderEntries.values().stream().limit(4096).toList();
+        List<TransponderEntry> sentTransponders = transponderEntries.values().stream()
+                .sorted(java.util.Comparator.comparing((TransponderEntry entry) -> !entry.preview())
+                        .thenComparing(TransponderEntry::id))
+                .limit(4096).toList();
         java.util.Set<String> sentSectionIds = sentSections.stream().map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet());
         java.util.Set<String> sentTransponderIds = sentTransponders.stream().map(TransponderEntry::id).collect(java.util.stream.Collectors.toSet());
         out.writeVarInt(sentSections.size());
