@@ -28,8 +28,8 @@ You normally do not need to place section markers or transponder blocks manually
 
 1. Press `O` in the world to open the TSC rail graph map.
 2. Click connected rails to select one section. Right-drag pans; the wheel or touchpad scroll gesture zooms. **Fit to network** uses the full graph bounds. Large networks show a bounded overview sample; zooming or panning fetches detailed pages. End nodes, branch nodes and existing section boundaries are shown.
-3. Select **Preview** to validate connectivity and inspect generated entry triggers and their directions before applying.
-4. Select **Save new section**. The server generates the internal section ID.
+3. Select **Preview** to validate connectivity, boundaries, overlap, and generated entry triggers and directions on the server.
+4. Select **Apply preview** only while the displayed preview still matches the current graph revision and rail selection. Panning, zooming or a graph revision change invalidates the preview and requires a new check. The server generates the internal section ID.
 5. A direction-filtered virtual transponder is generated on each external approach rail at the section boundary. Branches receive separate triggers for each approach rail; reverse-direction crossings are ignored.
 6. Open **Section management** to rename, enable/disable, duplicate, delete, merge, edit or split saved sections. Merge first opens a map preview of the merged rails and generated directional entries; confirm there before applying. Duplicates start disabled. The server revalidates connectivity and overlap for edits, splits, merges and activation.
 7. Open **Route management** to select virtual transponders and sections. The route preview overlays the protected section, look-ahead section and selected entry direction on the map.
