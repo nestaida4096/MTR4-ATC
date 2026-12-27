@@ -100,7 +100,8 @@ public final class RailGraphSectionManagementScreen extends UiEngineScreen {
             String id = section.id();
             UiNode check = node(UiNode.Kind.CHECKBOX, "section-" + index,
                     (section.enabled() ? "有効" : "無効") + " — " + section.label()
-                            + " / " + section.edgeIds().size() + "レール",
+                            + " / " + section.totalEdgeCount() + "レール"
+                            + (section.edgeIds().size() < section.totalEdgeCount() ? "（一覧上限）" : ""),
                     UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 20);
             check.checked(selected.contains(id));
             check.tooltip("内部ID: " + id);
