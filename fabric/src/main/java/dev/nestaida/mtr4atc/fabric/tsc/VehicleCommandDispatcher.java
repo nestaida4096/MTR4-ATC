@@ -6,6 +6,8 @@ import dev.nestaida.mtr4atc.fabric.VehicleScriptRuntime;
 import org.mtr.core.data.Vehicle;
 import org.mtr.core.simulation.Simulator;
 
+import java.util.List;
+import java.util.Comparator;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -20,7 +22,7 @@ public final class VehicleCommandDispatcher {
 
     private VehicleCommandDispatcher() {}
 
-    public static void register(Vehicle vehicle, Simulator simulator) {
+    public static void register(Vehicle vehicle, Simulator simulator, dev.nestaida.mtr4atc.common.VehicleSnapshot snapshot) {
         if (vehicle == null || simulator == null) return;
         Key key = new Key(simulator.dimension, vehicle.getId());
         if (!TARGETS.containsKey(key) && TARGETS.size() >= MAX_TARGETS) return;
@@ -28,10 +30,11 @@ public final class VehicleCommandDispatcher {
             if (current != null && current.vehicle == vehicle && current.simulator == simulator) {
                 current.leadingVehicleId = leadingVehicleId(vehicle);
                 current.lastSeenNanos = System.nanoTime();
+                current.snapshot = snapshot;
                 return current;
             }
             if (current != null) VehicleScriptRuntime.clearVehicle(current.vehicle);
-            return new Target(vehicle, simulator, leadingVehicleId(vehicle), System.nanoTime());
+            return new Target(vehicle, simulator, leadingVehicleId(vehicle), System.nanoTime(), snapshot);
         });
     }
 
@@ -90,6 +93,27 @@ public final class VehicleCommandDispatcher {
         });
     }
 
+    public static List<NearbyVehicle> nearbyVehicles(String dimension, double x, double y, double z, double radius) {
+        double radiusSquared = radius * radius;
+        long now = System.nanoTime();
+        return TARGETS.values().stream()
+                .filter(target -> target.simulator.dimension.equals(dimension))
+                .filter(target -> now - target.lastSeenNanos <= TARGET_TTL_NANOS)
+                .map(target -> {
+                    var snapshot = target.snapshot;
+                    double dx = snapshot.headX() - x;
+                    double dy = snapshot.headY() - y;
+                    double dz = snapshot.headZ() - z;
+                    return new NearbyVehicle(snapshot, dx * dx + dy * dy + dz * dz);
+                })
+                .filter(vehicle -> vehicle.distanceSquared() <= radiusSquared)
+                .sorted(Comparator.comparingDouble(NearbyVehicle::distanceSquared)
+                        .thenComparingLong(vehicle -> vehicle.snapshot().consistId()))
+                .toList();
+    }
+
+    public record NearbyVehicle(dev.nestaida.mtr4atc.common.VehicleSnapshot snapshot, double distanceSquared) {}
+
     public static int trackedTargets() { return TARGETS.size(); }
     public static int pendingCommands() { return MAILBOX.pendingCount(); }
 
@@ -108,12 +132,14 @@ public final class VehicleCommandDispatcher {
         private final Simulator simulator;
         private volatile String leadingVehicleId;
         private volatile long lastSeenNanos;
+        private volatile dev.nestaida.mtr4atc.common.VehicleSnapshot snapshot;
 
-        private Target(Vehicle vehicle, Simulator simulator, String leadingVehicleId, long lastSeenNanos) {
+        private Target(Vehicle vehicle, Simulator simulator, String leadingVehicleId, long lastSeenNanos, dev.nestaida.mtr4atc.common.VehicleSnapshot snapshot) {
             this.vehicle = vehicle;
             this.simulator = simulator;
             this.leadingVehicleId = leadingVehicleId;
             this.lastSeenNanos = lastSeenNanos;
+            this.snapshot = snapshot;
         }
     }
 }
