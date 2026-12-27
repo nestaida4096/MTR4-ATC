@@ -192,4 +192,5 @@ public final class TransponderCommands {
             return;
         }
         throw new IllegalArgumentException("Mode must be static, dynamic or dynamic-blocks");
-    }}
+    }
+}
