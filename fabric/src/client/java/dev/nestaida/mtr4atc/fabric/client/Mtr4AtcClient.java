@@ -57,6 +57,13 @@ public final class Mtr4AtcClient implements ClientModInitializer {
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
             if (!world.isClient || !(player.getStackInHand(hand).getItem() instanceof TransponderBrushItem))
                 return ActionResult.PASS;
+            // Direct terminal interaction must take precedence over rail-curve picking.
+            // The rail lies above the terminal, beyond the block-hit ray endpoint.
+            if (world.getBlockEntity(hit.getBlockPos()) instanceof TransponderBlockEntity terminal) {
+                Vec3d anchor = new Vec3d(terminal.getAnchorX(), terminal.getAnchorY(), terminal.getAnchorZ());
+                MinecraftClient.getInstance().setScreen(new TransponderConfigScreen(hit.getBlockPos(), anchor));
+                return ActionResult.SUCCESS;
+            }
             double visibleRange = player.getCameraPosVec(1.0F).distanceTo(hit.getPos());
             return openRailConfig(player, world, visibleRange) ? ActionResult.SUCCESS : ActionResult.PASS;
         });
