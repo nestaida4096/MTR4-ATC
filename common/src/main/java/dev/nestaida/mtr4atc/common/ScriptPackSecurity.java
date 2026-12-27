@@ -172,7 +172,7 @@ public final class ScriptPackSecurity {
     }
 
     private static boolean validScriptPath(String path) {
-        if (path == null || path.length() > 192 || !path.startsWith("scripts/") || !path.endsWith(".js")
+        if (path == null || !path.matches("[a-z0-9_./-]{1,192}") || !path.startsWith("scripts/") || !path.endsWith(".js")
                 || path.startsWith("/") || path.contains("\\") || path.indexOf('\0') >= 0) return false;
         for (String segment : path.split("/", -1)) {
             if (segment.isEmpty() || segment.equals(".") || segment.equals("..")) return false;

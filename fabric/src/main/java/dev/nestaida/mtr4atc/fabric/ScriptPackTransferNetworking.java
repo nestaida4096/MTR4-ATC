@@ -37,7 +37,7 @@ public final class ScriptPackTransferNetworking {
             if (buf.readableBytes() > MAX_PACKET_BYTES) return;
             if (!reserveUpload(player.getUuid(), System.nanoTime())) return;
             if (PENDING_UPLOADS.incrementAndGet() > MAX_PENDING_UPLOADS) {
-                PENDING_UPLOADS.decrementAndGet();
+                releasePending();
                 return;
             }
             final Upload upload;
@@ -58,17 +58,17 @@ public final class ScriptPackTransferNetworking {
                 if (manifest == null || !packId.equals(manifest.packId())) throw new IllegalArgumentException("Manifest identity mismatch");
                 upload = new Upload(manifest, payloads);
             } catch (RuntimeException malformed) {
-                PENDING_UPLOADS.decrementAndGet();
+                releasePending();
                 Mtr4AtcFabric.LOGGER.warn("Rejected malformed script-pack upload from {}: {}", player.getGameProfile().getName(), malformed.getMessage());
                 return;
             }
             try {
                 server.execute(() -> {
                     try { accept(player, upload); }
-                    finally { PENDING_UPLOADS.decrementAndGet(); }
+                    finally { releasePending(); }
                 });
             } catch (RuntimeException rejected) {
-                PENDING_UPLOADS.decrementAndGet();
+                releasePending();
             }
         });
     }
@@ -118,6 +118,7 @@ public final class ScriptPackTransferNetworking {
         try { STORE.save(Set.copyOf(next)); approvals = Set.copyOf(next); }
         catch (Exception error) { throw new IllegalStateException("Could not persist script-pack approval", error); }
     }
-    public static synchronized void clear() { CACHE.clear(); LAST_UPLOAD.clear(); approvals = Set.of(); }
+    private static void releasePending() { PENDING_UPLOADS.updateAndGet(value -> Math.max(0, value - 1)); }
+    public static synchronized void clear() { CACHE.clear(); LAST_UPLOAD.clear(); approvals = Set.of(); PENDING_UPLOADS.set(0); }
     private record Upload(ScriptPackSecurity.Manifest manifest, Map<String, byte[]> payloads) {}
 }
