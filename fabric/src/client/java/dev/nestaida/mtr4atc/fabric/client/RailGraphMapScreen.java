@@ -13,6 +13,9 @@ public final class RailGraphMapScreen extends UiEngineScreen {
     private AtcClientNetworking.Snapshot snapshot =
             new AtcClientNetworking.Snapshot("Loading TSC rail graph...", List.of(), List.of(), List.of());
     private final Set<String> selected = new LinkedHashSet<>();
+    private final String sourceSectionId;
+    private final boolean splitMode;
+    private boolean sourceSelectionInitialized;
     private double scale = 5;
     private double centerX, centerZ;
     private boolean fitted;
@@ -21,7 +24,13 @@ public final class RailGraphMapScreen extends UiEngineScreen {
     private long lastPageRequestNanos;
     private String status = "レールをクリックして選択。右ドラッグで移動、ホイールで拡大縮小。";
 
-    public RailGraphMapScreen() { super(Text.literal("MTR4-ATC Rail Graph")); }
+    public RailGraphMapScreen() { this(null, false); }
+
+    public RailGraphMapScreen(String sourceSectionId, boolean splitMode) {
+        super(Text.literal("MTR4-ATC Rail Graph"));
+        this.sourceSectionId = sourceSectionId;
+        this.splitMode = splitMode;
+    }
 
     @Override protected UiNode createUi() {
         return new UiNode(UiNode.Kind.COLUMN, "root", "").width(UiNode.Sizing.FILL, 0)
@@ -32,6 +41,11 @@ public final class RailGraphMapScreen extends UiEngineScreen {
         AtcClientNetworking.listen(value -> {
             boolean hadGraph = snapshot.graphAvailable();
             snapshot = value;
+            if (!sourceSelectionInitialized && sourceSectionId != null) {
+                value.graphSections().stream().filter(section -> section.id().equals(sourceSectionId)).findFirst()
+                        .ifPresent(section -> { if (!splitMode) selected.addAll(section.edgeIds()); });
+                sourceSelectionInitialized = true;
+            }
             if (!fitted && value.graphAvailable() && !value.graphEdges().isEmpty()) {
                 fitGraph();
                 requestGraphPage();
@@ -85,7 +99,8 @@ public final class RailGraphMapScreen extends UiEngineScreen {
         context.fill(8, 34, width - 8, height - 34, 0xFF17232D);
         if (snapshot.graphAvailable()) {
             for (AtcClientNetworking.GraphEdge edge : snapshot.graphEdges()) {
-                int color = selected.contains(edge.id()) ? 0xFFFFB347 : 0xFF6F9DB5;
+                int color = selected.contains(edge.id()) ? 0xFFFFB347
+                        : !edge.sectionId().isEmpty() ? 0xFF69B77B : 0xFF6F9DB5;
                 for (int point = 1; point < edge.points().size(); point++) {
                     AtcClientNetworking.MapPoint a = edge.points().get(point - 1);
                     AtcClientNetworking.MapPoint b = edge.points().get(point);
@@ -94,22 +109,36 @@ public final class RailGraphMapScreen extends UiEngineScreen {
                 }
             }
         }
-        context.fill(8, 5, 82, 28, 0xFF34495E);
-        context.drawText(textRenderer, "全体表示", 18, 12, 0xFFFFFFFF, true);
-        context.fill(88, 5, 188, 28, 0xFF315D46);
-        context.drawText(textRenderer, "閉塞として保存", 96, 12, 0xFFFFFFFF, true);
-        context.fill(194, 5, 268, 28, 0xFF59413C);
-        context.drawText(textRenderer, "選択解除", 205, 12, 0xFFFFFFFF, true);
-        context.fill(274, 5, 366, 28, 0xFF34495E);
-        context.drawText(textRenderer, "進路管理", 293, 12, 0xFFFFFFFF, true);
+        context.fill(8, 5, 76, 28, 0xFF34495E);
+        context.drawText(textRenderer, "全体表示", 15, 12, 0xFFFFFFFF, true);
+        context.fill(82, 5, 174, 28, 0xFF315D46);
+        context.drawText(textRenderer, sourceSectionId == null ? "新規閉塞保存" : splitMode ? "分割を適用" : "編集を適用",
+                88, 12, 0xFFFFFFFF, true);
+        context.fill(180, 5, 250, 28, 0xFF59413C);
+        context.drawText(textRenderer, "選択解除", 187, 12, 0xFFFFFFFF, true);
+        context.fill(256, 5, 330, 28, 0xFF34495E);
+        context.drawText(textRenderer, "進路管理", 267, 12, 0xFFFFFFFF, true);
+        context.fill(336, 5, 424, 28, 0xFF34495E);
+        context.drawText(textRenderer, "閉塞管理", 350, 12, 0xFFFFFFFF, true);
+        context.fill(430, 5, 500, 28, 0xFF594F35);
+        context.drawText(textRenderer, "適用前確認", 437, 12, 0xFFFFFFFF, true);
         context.drawText(textRenderer, "選択: " + selected.size() + " レール / revision " + snapshot.graphRevision(),
-                278, 12, 0xFFE6EDF3, true);
+                510, 12, 0xFFE6EDF3, true);
+        for (AtcClientNetworking.Transponder transponder : snapshot.transponders()) {
+            if (!transponder.virtual()) continue;
+            double x = screenX(transponder.pos().getX() + 0.5), y = screenY(transponder.pos().getZ() + 0.5);
+            if (x >= 8 && x < width - 8 && y >= 34 && y < height - 34) {
+                int px = (int) x, py = (int) y;
+                context.fill(px - 4, py - 1, px + 5, py + 2, 0xFFFFE66D);
+                context.fill(px - 1, py - 4, px + 2, py + 5, 0xFFFFE66D);
+            }
+        }
         context.drawText(textRenderer, status, 12, height - 25, 0xFFE6EDF3, true);
         if (!snapshot.graphAvailable()) {
             context.drawText(textRenderer, "TSCレールグラフを取得できません: " + snapshot.graphStatus(),
                     18, height / 2, 0xFFFF7777, true);
         } else if (snapshot.graphTruncated()) {
-            context.drawText(textRenderer, "表示範囲が上限に達しました。プレイヤー周辺の一部レールのみ表示しています。",
+            context.drawText(textRenderer, "表示上限です。地図を移動して別の範囲を取得してください。",
                     12, 38, 0xFFFFD27A, true);
         }
     }
@@ -128,15 +157,34 @@ public final class RailGraphMapScreen extends UiEngineScreen {
 
     @Override public boolean mouseClicked(double x, double y, int button) {
         if (y >= 5 && y <= 28 && button == 0) {
-            if (x >= 8 && x <= 82) { fitGraph(); return true; }
-            if (x >= 88 && x <= 188) {
+            if (x >= 8 && x <= 76) { fitGraph(); requestGraphPage(); return true; }
+            if (x >= 82 && x <= 174) {
                 if (selected.isEmpty()) status = "先に閉塞に含めるレールを選択してください。";
-                else { AtcClientNetworking.saveGraphSection(snapshot.graphRevision(), List.copyOf(selected)); status = "閉塞をサーバーに保存しています..."; }
+                else if (sourceSectionId == null) {
+                    AtcClientNetworking.saveGraphSection(snapshot.graphRevision(), List.copyOf(selected));
+                    status = "閉塞をサーバーに保存しています...";
+                } else {
+                    AtcClientNetworking.manageGraphSections(splitMode ? 4 : 3, List.of(sourceSectionId),
+                            false, snapshot.graphRevision(), List.copyOf(selected), "");
+                    status = splitMode ? "選択部分と残り部分の接続性を検証して分割しています..." : "閉塞を編集しています...";
+                }
                 return true;
             }
-            if (x >= 194 && x <= 268) { selected.clear(); status = "選択を解除しました。"; return true; }
-            if (x >= 274 && x <= 366) {
+            if (x >= 180 && x <= 250) { selected.clear(); status = "選択を解除しました。"; return true; }
+            if (x >= 256 && x <= 330) {
                 MinecraftClient.getInstance().setScreen(new AtcManagementScreen());
+                return true;
+            }
+            if (x >= 336 && x <= 424) {
+                MinecraftClient.getInstance().setScreen(new RailGraphSectionManagementScreen());
+                return true;
+            }
+            if (x >= 430 && x <= 500) {
+                if (selected.isEmpty()) status = "確認するレールを選択してください。";
+                else {
+                    AtcClientNetworking.previewGraphSection(snapshot.graphRevision(), List.copyOf(selected));
+                    status = "接続性・境界地上子・方向をサーバーで確認しています...";
+                }
                 return true;
             }
         }
@@ -155,6 +203,14 @@ public final class RailGraphMapScreen extends UiEngineScreen {
                 if (distance < nearestDistance) { nearestDistance = distance; nearest = edge; }
             }
             if (nearest != null) {
+                if (splitMode && sourceSectionId != null) {
+                    AtcClientNetworking.GraphSection source = snapshot.graphSections().stream()
+                            .filter(section -> section.id().equals(sourceSectionId)).findFirst().orElse(null);
+                    if (source == null || !source.edgeIds().contains(nearest.id())) {
+                        status = "分割対象閉塞に含まれるレールだけ選択できます。";
+                        return true;
+                    }
+                }
                 if (!selected.add(nearest.id())) selected.remove(nearest.id());
                 status = "選択レール: " + selected.size();
                 return true;
