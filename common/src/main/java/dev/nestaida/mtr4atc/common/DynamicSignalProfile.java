@@ -12,12 +12,14 @@ public record DynamicSignalProfile(List<DistanceSignalBand> bands, int clearValu
     public DynamicSignalProfile {
         if (bands == null || bands.isEmpty() || bands.size() > 32)
             throw new IllegalArgumentException("A dynamic profile requires 1..32 distance bands");
+        if (bands.stream().anyMatch(java.util.Objects::isNull))
+            throw new IllegalArgumentException("Distance bands must not contain null");
         List<DistanceSignalBand> sorted = new ArrayList<>(bands);
         sorted.sort(Comparator.comparingDouble(DistanceSignalBand::maximumDistanceMeters));
         double previous = 0;
         for (DistanceSignalBand band : sorted) {
-            if (band == null || band.maximumDistanceMeters() <= previous)
-                throw new IllegalArgumentException("Distance band limits must be non-null and strictly increasing");
+            if (band.maximumDistanceMeters() <= previous)
+                throw new IllegalArgumentException("Distance band limits must be strictly increasing");
             previous = band.maximumDistanceMeters();
         }
         bands = List.copyOf(sorted);
@@ -40,6 +42,4 @@ public record DynamicSignalProfile(List<DistanceSignalBand> bands, int clearValu
         return clearValue;
     }
 
-    /** Used when the MTR adapter cannot prove that the observation is current and authoritative. */
-    public int unknownValue() { return unknownValue; }
 }
