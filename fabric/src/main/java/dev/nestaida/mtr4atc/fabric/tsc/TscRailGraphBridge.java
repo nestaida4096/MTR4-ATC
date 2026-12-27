@@ -28,7 +28,7 @@ public final class TscRailGraphBridge {
         // TSC stores dimensions as "namespace/path" (for example minecraft/overworld),
         // while Minecraft callers use Identifier.toString() ("namespace:path").
         // Normalize at the bridge boundary so capture and lookup share one key format.
-        String dimension = normalizeDimension(dimension);
+        String dimension = normalizeDimension(simulator.dimension);
         long now = System.nanoTime();
         Published previous = PUBLISHED.get(dimension);
         if (previous != null && now - previous.capturedAtNanos < REFRESH_NANOS) return;
