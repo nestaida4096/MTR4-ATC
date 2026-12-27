@@ -390,7 +390,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
         component("status").setText("地図上で進路・地上子・進行方向・競合区間をプレビューします。");
         MinecraftClient.getInstance().setScreen(new RailGraphMapScreen(
                 java.util.Set.copyOf(selectedSections), java.util.Set.copyOf(conflictSections),
-                transponderIds.get(transponderIndex), label));
+                transponderIds.get(transponderIndex), label, this));
     }
 
     private void toggleRoute() {
