@@ -52,7 +52,7 @@ class RailGraphSectionPlannerTest {
     }
 
 
-    @Test void ambiguousBoundaryDoesNotReceiveAutomaticTransponder() {
+    @Test void multipleBranchApproachesReceiveSeparateDirectionalTriggers() {
         RailNodeId x = new RailNodeId(100, 64, 0);
         RailNodeId y = new RailNodeId(110, 64, 0);
         RailNodeId left = new RailNodeId(90, 64, 0);
