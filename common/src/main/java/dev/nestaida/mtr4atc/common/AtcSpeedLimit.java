@@ -12,6 +12,11 @@ public final class AtcSpeedLimit {
         return kmh / 3_600.0;
     }
 
+    /** A missing speedTarget explicitly means that ATC imposes no speed cap. */
+    public static Double kmhToMetersPerMillisecondOrNull(Double kmh) {
+        return kmh == null ? null : kmhToMetersPerMillisecond(kmh);
+    }
+
     /**
      * Clamp the post-simulation speed and compensate route progress for the
      * distance that would otherwise have been travelled above the ATC limit.
@@ -19,11 +24,12 @@ public final class AtcSpeedLimit {
      */
     public static Result clamp(double speedMetersPerMillisecond, double railProgress,
                                long elapsedMillis, Double limitMetersPerMillisecond) {
-        if (limitMetersPerMillisecond == null || speedMetersPerMillisecond <= limitMetersPerMillisecond) {
-            return new Result(speedMetersPerMillisecond, railProgress);
-        }
+        if (limitMetersPerMillisecond == null) return new Result(speedMetersPerMillisecond, railProgress);
         if (!Double.isFinite(limitMetersPerMillisecond) || limitMetersPerMillisecond < 0) {
             throw new IllegalArgumentException("invalid internal speed limit");
+        }
+        if (speedMetersPerMillisecond <= limitMetersPerMillisecond) {
+            return new Result(speedMetersPerMillisecond, railProgress);
         }
         double excess = speedMetersPerMillisecond - limitMetersPerMillisecond;
         double correctedProgress = railProgress - excess * Math.max(0L, elapsedMillis);
