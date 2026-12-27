@@ -48,7 +48,7 @@ public final class AtcClientNetworking {
 
     public static void previewGraphSection(long revision, List<String> edgeIds,
                                            double centerX, double centerZ, double radius,
-                                           String replaceSectionId) {
+                                           String replaceSectionId, boolean splitMode) {
         if (edgeIds == null || edgeIds.isEmpty() || edgeIds.size() > 8192
                 || !Double.isFinite(centerX) || !Double.isFinite(centerZ) || !Double.isFinite(radius)) return;
         PacketByteBuf buf = PacketByteBufs.create();
@@ -60,6 +60,7 @@ public final class AtcClientNetworking {
         buf.writeDouble(centerZ);
         buf.writeDouble(Math.max(64, Math.min(4096, radius)));
         buf.writeString(replaceSectionId == null ? "" : replaceSectionId, 128);
+        buf.writeBoolean(splitMode);
         ClientPlayNetworking.send(REQUEST, buf);
     }
 
