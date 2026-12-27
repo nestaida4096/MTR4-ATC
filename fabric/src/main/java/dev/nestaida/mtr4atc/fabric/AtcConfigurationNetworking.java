@@ -497,7 +497,6 @@ public final class AtcConfigurationNetworking {
     private static void sendSnapshot(ServerPlayerEntity player, String status,
                                      double pageCenterX, double pageCenterZ, double pageRadius) {
         String dimension = player.getServerWorld().getRegistryKey().getValue().toString();
-        List<SectionVolume> blockSections = TrackSectionRegistry.volumes(dimension).stream().limit(4096).toList();
         Map<String, BlockPos> sectionPositions = new java.util.LinkedHashMap<>();
         Map<String, Vec3> graphSectionPositions =
                 dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.graphSectionPositions(dimension);
@@ -506,11 +505,6 @@ public final class AtcConfigurationNetworking {
             sectionPositions.putIfAbsent(entry.getKey(),
                     new BlockPos((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z())));
         });
-        for (SectionVolume section : blockSections) {
-            sectionPositions.putIfAbsent(section.sectionId().value(),
-                    new BlockPos((int) section.minX(), (int) section.minY(), (int) section.minZ()));
-        }
-
         Map<String, TransponderEntry> transponderEntries = new java.util.LinkedHashMap<>();
         Map<String, Vec3> virtualDirections =
                 dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.virtualTransponderDirections(dimension);
@@ -521,13 +515,6 @@ public final class AtcConfigurationNetworking {
                             new BlockPos((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z())),
                             0, true, true, virtualDirections.getOrDefault(entry.getKey(), new Vec3(0, 0, 0))));
                 });
-        for (TransponderVolume transponder : TransponderRegistry.volumes(dimension).stream().limit(4096).toList()) {
-            transponderEntries.putIfAbsent(transponder.transponderId(), new TransponderEntry(
-                    transponder.transponderId(),
-                    new BlockPos((int) transponder.minX(), (int) transponder.minY(), (int) transponder.minZ()),
-                    transponder.output().value(), false, false, new Vec3(0, 0, 0)));
-        }
-
         List<RouteConfigStore.RouteConfig> routes;
         try {
             routes = RouteConfigStore.load().stream().filter(route -> route.dimension.equals(dimension)).limit(256).toList();
