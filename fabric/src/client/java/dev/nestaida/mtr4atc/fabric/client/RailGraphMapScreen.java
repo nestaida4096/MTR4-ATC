@@ -78,16 +78,17 @@ public final class RailGraphMapScreen extends UiEngineScreen {
                         ? "分割するレールを地図上で選択してください。選択は元の閉塞内に限られます。"
                         : "編集後の閉塞に含めるレールを地図上で選択してください。";
             }
-            if (!fitted && value.graphAvailable() && !value.graphEdges().isEmpty()) {
+            if (!fitted && value.graphAvailable() && value.graphOverview()) {
                 fitGraph();
-                requestGraphPage();
+                if (value.graphTruncated())
+                    status = "全ネットワーク概要を表示中です。詳細選択は拡大または移動して取得してください。";
             }
             if (!value.graphAvailable()) status = value.graphStatus();
             else if (!value.status().isBlank() && !value.status().equals("Loaded current dimension.")) status = value.status();
             else if (!hadGraph) status = "TSCレールグラフを取得しました。";
             relayout();
         });
-        AtcClientNetworking.refresh();
+        AtcClientNetworking.refreshGraphOverview();
     }
 
     @Override public void removed() {
@@ -96,21 +97,26 @@ public final class RailGraphMapScreen extends UiEngineScreen {
     }
 
     private void fitGraph() {
-        if (snapshot.graphEdges().isEmpty()) return;
-        double minX = Double.POSITIVE_INFINITY, maxX = Double.NEGATIVE_INFINITY;
-        double minZ = Double.POSITIVE_INFINITY, maxZ = Double.NEGATIVE_INFINITY;
-        for (AtcClientNetworking.GraphEdge edge : snapshot.graphEdges()) {
-            for (AtcClientNetworking.MapPoint point : edge.points()) {
-                minX = Math.min(minX, point.x());
-                maxX = Math.max(maxX, point.x());
-                minZ = Math.min(minZ, point.z());
-                maxZ = Math.max(maxZ, point.z());
+        double minX = snapshot.graphMinX(), maxX = snapshot.graphMaxX();
+        double minZ = snapshot.graphMinZ(), maxZ = snapshot.graphMaxZ();
+        if (!Double.isFinite(minX) || !Double.isFinite(maxX)
+                || !Double.isFinite(minZ) || !Double.isFinite(maxZ)) {
+            if (snapshot.graphEdges().isEmpty()) return;
+            minX = Double.POSITIVE_INFINITY; maxX = Double.NEGATIVE_INFINITY;
+            minZ = Double.POSITIVE_INFINITY; maxZ = Double.NEGATIVE_INFINITY;
+            for (AtcClientNetworking.GraphEdge edge : snapshot.graphEdges()) {
+                for (AtcClientNetworking.MapPoint point : edge.points()) {
+                    minX = Math.min(minX, point.x());
+                    maxX = Math.max(maxX, point.x());
+                    minZ = Math.min(minZ, point.z());
+                    maxZ = Math.max(maxZ, point.z());
+                }
             }
         }
         centerX = (minX + maxX) * 0.5;
         centerZ = (minZ + maxZ) * 0.5;
         double span = Math.max(16, Math.max(maxX - minX, maxZ - minZ));
-        scale = Math.max(0.5, Math.min(12, Math.min((width - 80) / span, (height - 100) / span)));
+        scale = Math.max(0.05, Math.min(12, Math.min((width - 80) / span, (height - 100) / span)));
         fitted = true;
     }
 
@@ -213,7 +219,12 @@ public final class RailGraphMapScreen extends UiEngineScreen {
 
     @Override public boolean mouseClicked(double x, double y, int button) {
         if (y >= 5 && y <= 28 && button == 0) {
-            if (x >= 8 && x <= 76) { fitGraph(); requestGraphPage(); return true; }
+            if (x >= 8 && x <= 76) {
+                fitted = false;
+                status = "全ネットワーク概要を取得しています...";
+                AtcClientNetworking.refreshGraphOverview();
+                return true;
+            }
             if (x >= 82 && x <= 174) {
                 if (!previewLabel.isBlank()) {
                     status = "プレビュー表示中です。進路編集画面へ戻ってください。";
