@@ -181,20 +181,26 @@ public final class GeneratedRoutePlanner {
 
     private static RailNodeId terminalExitNode(RailGraphSnapshot graph, SectionInput section, RailNodeId entryNode) {
         Set<RailNodeId> nodes = new TreeSet<>();
-        Set<RailNodeId> deadEnds = new TreeSet<>();
+        Set<RailNodeId> exits = new TreeSet<>();
         for (RailEdgeId id : section.edges()) {
             RailGraphEdge edge = graph.edge(id).orElseThrow();
             for (RailNodeId node : List.of(edge.first(), edge.second())) {
                 nodes.add(node);
-                if (!node.equals(entryNode) && graph.nodeDegree(node) == 1) deadEnds.add(node);
+                if (node.equals(entryNode)) continue;
+                boolean approachBoundary = section.entries().stream()
+                        .anyMatch(entry -> entry.node().equals(node)
+                                && graph.connectedEdges(node).contains(entry.approachEdge()));
+                if (graph.nodeDegree(node) == 1 || approachBoundary) exits.add(node);
             }
         }
-        if (deadEnds.size() > 1)
+        if (exits.size() > 1)
             throw new IllegalArgumentException("Block section has multiple unselected exits: " + section.id());
-        if (deadEnds.size() == 1) return deadEnds.iterator().next();
-        if (nodes.contains(entryNode) && nodes.stream().allMatch(node -> graph.nodeDegree(node) == 2))
+        if (exits.size() == 1) return exits.iterator().next();
+        Set<RailNodeId> interior = new HashSet<>(nodes);
+        interior.remove(entryNode);
+        if (nodes.contains(entryNode) && interior.stream().allMatch(node -> graph.nodeDegree(node) == 2))
             return entryNode;
-        if (nodes.stream().anyMatch(node -> graph.nodeDegree(node) > 2))
+        if (interior.stream().anyMatch(node -> graph.nodeDegree(node) > 2))
             throw new IllegalArgumentException("Branch lies inside one block section; split the block at the branch node: " + section.id());
         return null;
     }
