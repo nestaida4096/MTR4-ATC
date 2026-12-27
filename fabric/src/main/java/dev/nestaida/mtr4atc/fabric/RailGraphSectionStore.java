@@ -97,6 +97,8 @@ public final class RailGraphSectionStore {
                     || existing.sectionId.equals(plan.sectionId()) || !existing.enabled) continue;
             for (String edge : existing.edges) if (selected.contains(edge))
                 throw new IOException("A selected rail already belongs to another enabled ATC section");
+            if (hasDuplicateApproach(existing.entryAnchors, plan.entryAnchors()))
+                throw new IOException("A generated virtual entry would duplicate an existing section approach trigger");
         }
     }
 
@@ -269,6 +271,20 @@ public final class RailGraphSectionStore {
     }
 
     private static Path file() { return FabricLoader.getInstance().getConfigDir().resolve("mtr4-atc").resolve("rail-graph-sections.json"); }
+    private static boolean hasDuplicateApproach(List<EntryAnchor> existing,
+                                                 List<RailGraphSectionPlan.EntryAnchor> incoming) {
+        if (existing == null || incoming == null) return false;
+        for (EntryAnchor left : existing) {
+            if (left == null || left.approachEdge == null || left.approachEdge.isBlank()) continue;
+            for (RailGraphSectionPlan.EntryAnchor right : incoming) {
+                if (right.approachEdge() == null) continue;
+                if (left.x == right.node().x() && left.y == right.node().y() && left.z == right.node().z()
+                        && left.approachEdge.equals(right.approachEdge().value())) return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean blank(String value) { return value == null || value.isBlank(); }
 
     private static final class FileData { int apiVersion; List<Section> sections; }
