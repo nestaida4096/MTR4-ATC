@@ -46,7 +46,6 @@ public final class TransponderBlockEntity extends BlockEntity {
         validateId(id);
         transponderId = id;
         signalValue = value;
-        owner = nbt.containsUuid("Owner") ? nbt.getUuid("Owner") : null;
         mode = TransponderMode.STATIC;
         dynamicProfile = null;
         refresh();
@@ -103,6 +102,7 @@ public final class TransponderBlockEntity extends BlockEntity {
         transponderId = storedId.isBlank() || storedId.equals("default")
                 ? "tp-" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16)
                 : storedId;
+        owner = nbt.containsUuid("Owner") ? nbt.getUuid("Owner") : null;
         mode = TransponderMode.STATIC;
         dynamicProfile = null;
         if (nbt.contains("Mode") && "DYNAMIC".equals(nbt.getString("Mode"))) {
