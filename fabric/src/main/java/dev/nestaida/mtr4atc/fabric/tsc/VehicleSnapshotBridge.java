@@ -158,6 +158,7 @@ public final class VehicleSnapshotBridge {
     }
 
     public static boolean isGraphSectionBusy(String dimension, String sectionId) {
+        if (!SERVER_EVENTS.isEmpty() || HANDOFF.pendingCount() > 0) return true;
         GroundState ground = GROUND.get(dimension);
         if (ground == null) return false;
         try {
