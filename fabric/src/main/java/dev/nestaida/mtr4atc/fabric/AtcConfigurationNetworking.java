@@ -193,17 +193,24 @@ public final class AtcConfigurationNetworking {
 
         java.util.Set<String> availableIds = new java.util.HashSet<>();
         TrackSectionRegistry.volumes(dimension).forEach(section -> availableIds.add(section.sectionId().value()));
-        availableIds.addAll(dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.availableSectionIds(dimension));
+        java.util.Set<String> graphAvailableIds =
+                dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.availableSectionIds(dimension);
+        availableIds.addAll(graphAvailableIds);
         List<String> sections = new ArrayList<>();
         for (String id : sectionIds) {
             if (id == null || id.isBlank() || !availableIds.contains(id))
                 throw new IOException("A selected section is no longer available in the current dimension.");
+            if (graphAvailableIds.contains(id) && VehicleSnapshotBridge.isGraphSectionBusy(dimension, id))
+                throw new IOException("A selected graph section is occupied, reserved, or awaiting fresh vehicle telemetry.");
             if (!sections.contains(id)) sections.add(id);
         }
         if (!sections.contains(protectedSection))
             throw new IOException("The protected section must be included in the selected route.");
         if (nextSection != null && (!availableIds.contains(nextSection) || sections.contains(nextSection)))
             throw new IOException("The look-ahead section must be available and outside the route.");
+        if (nextSection != null && graphAvailableIds.contains(nextSection)
+                && VehicleSnapshotBridge.isGraphSectionBusy(dimension, nextSection))
+            throw new IOException("The look-ahead graph section is occupied, reserved, or awaiting fresh vehicle telemetry.");
 
         List<RouteConfigStore.RouteConfig> current = RouteConfigStore.load();
         RouteConfigStore.RouteConfig old = oldRouteId.isBlank() ? null : findRoute(dimension, oldRouteId);
@@ -455,12 +462,21 @@ public final class AtcConfigurationNetworking {
             throw new IOException("The route transponder is not currently available.");
         java.util.Set<String> availableIds = new java.util.HashSet<>();
         TrackSectionRegistry.volumes(dimension).forEach(section -> availableIds.add(section.sectionId().value()));
-        availableIds.addAll(dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.availableSectionIds(dimension));
+        java.util.Set<String> graphAvailableIds =
+                dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.availableSectionIds(dimension);
+        availableIds.addAll(graphAvailableIds);
         if (!availableIds.containsAll(config.sections))
             throw new IOException("Load or restore every graph section and marker used by this route before enabling it.");
         if (!availableIds.contains(config.protectedSection)
                 || config.nextSection != null && !availableIds.contains(config.nextSection))
             throw new IOException("The protected and look-ahead sections must be available before enabling this route.");
+        for (String id : config.sections) {
+            if (graphAvailableIds.contains(id) && VehicleSnapshotBridge.isGraphSectionBusy(dimension, id))
+                throw new IOException("A graph section is occupied, reserved, or awaiting fresh vehicle telemetry.");
+        }
+        if (config.nextSection != null && graphAvailableIds.contains(config.nextSection)
+                && VehicleSnapshotBridge.isGraphSectionBusy(dimension, config.nextSection))
+            throw new IOException("The look-ahead graph section is occupied or awaiting fresh vehicle telemetry.");
         VehicleSnapshotBridge.configureRoute(dimension, config.transponderId, config.routeId,
                 config.sections.stream().map(dev.nestaida.mtr4atc.common.BlockSectionId::new)
                         .collect(java.util.stream.Collectors.toSet()),
