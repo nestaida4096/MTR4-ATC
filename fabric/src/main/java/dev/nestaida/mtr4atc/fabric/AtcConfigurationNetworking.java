@@ -70,6 +70,7 @@ public final class AtcConfigurationNetworking {
                             || !Double.isFinite(pageRadius) || pageRadius < 64 || pageRadius > 4096)
                         throw new IllegalArgumentException("Invalid preview viewport bounds");
                     oldRouteId = buf.readString(128);
+                    sectionEnabled = buf.readBoolean();
                 }
             }
             if (action == 4) {
@@ -158,12 +159,28 @@ public final class AtcConfigurationNetworking {
             }
             if (action == 8) {
                 RailGraphSnapshot graph = currentGraph(dimension, graphRevision);
+                String replaceId = oldRouteId.isBlank() ? null : oldRouteId;
                 RailGraphSectionPlan preview = plan(graph, conflicts);
-                RailGraphSectionStore.validatePlan(preview, oldRouteId.isBlank() ? null : oldRouteId);
-                sendSnapshot(player, "Preview: " + preview.edges().size() + " rails, "
+                RailGraphSectionStore.validatePlan(preview, replaceId);
+                List<RailGraphSectionPlan> previewPlans = new ArrayList<>();
+                previewPlans.add(preview);
+                if (sectionEnabled && replaceId != null) {
+                    RailGraphSectionStore.Section source = RailGraphSectionStore.list(dimension).stream()
+                            .filter(section -> section.sectionId.equals(replaceId)).findFirst()
+                            .orElseThrow(() -> new IOException("Source section no longer exists."));
+                    Set<String> selected = new java.util.HashSet<>(conflicts);
+                    if (selected.size() != conflicts.size() || !source.edges.containsAll(selected)
+                            || selected.isEmpty() || selected.size() == source.edges.size())
+                        throw new IOException("Split preview must select a proper subset of the source section.");
+                    List<String> remainder = source.edges.stream().filter(value -> !selected.contains(value)).toList();
+                    RailGraphSectionPlan remainderPlan = plan(graph, remainder);
+                    RailGraphSectionStore.validatePlan(remainderPlan, replaceId);
+                    previewPlans.add(remainderPlan);
+                }
+                sendSnapshot(player, "Preview: " + preview.edges().size() + " selected rails, "
                         + preview.entryAnchors().size() + " directional virtual entries. "
                         + String.join("; ", preview.warnings()),
-                        pageCenterX, pageCenterZ, pageRadius, false, preview);
+                        pageCenterX, pageCenterZ, pageRadius, false, previewPlans);
                 return;
             }
             if (action == 7) {
@@ -549,7 +566,7 @@ public final class AtcConfigurationNetworking {
 
     private static void sendSnapshot(ServerPlayerEntity player, String status,
                                      double pageCenterX, double pageCenterZ, double pageRadius,
-                                     boolean overview, RailGraphSectionPlan previewPlan) {
+                                     boolean overview, List<RailGraphSectionPlan> previewPlans) {
         String dimension = player.getServerWorld().getRegistryKey().getValue().toString();
         Map<String, BlockPos> sectionPositions = new java.util.LinkedHashMap<>();
         Map<String, Vec3> graphSectionPositions =
@@ -569,13 +586,15 @@ public final class AtcConfigurationNetworking {
                             new BlockPos((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z())),
                             0, true, true, false, virtualDirections.getOrDefault(entry.getKey(), new Vec3(0, 0, 0))));
                 });
-        if (previewPlan != null) {
-            dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.previewEntries(
-                    TscRailGraphBridge.snapshot(dimension).orElse(null), previewPlan).forEach(entry ->
-                    transponderEntries.put(entry.id(), new TransponderEntry(entry.id(),
-                            new BlockPos((int) Math.floor(entry.position().x()),
-                                    (int) Math.floor(entry.position().y()), (int) Math.floor(entry.position().z())),
-                            0, true, true, true, entry.direction())));
+        if (previewPlans != null && !previewPlans.isEmpty()) {
+            RailGraphSnapshot current = TscRailGraphBridge.snapshot(dimension).orElse(null);
+            for (RailGraphSectionPlan previewPlan : previewPlans) {
+                dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.previewEntries(current, previewPlan)
+                        .forEach(entry -> transponderEntries.put(entry.id(), new TransponderEntry(entry.id(),
+                                new BlockPos((int) Math.floor(entry.position().x()),
+                                        (int) Math.floor(entry.position().y()), (int) Math.floor(entry.position().z())),
+                                0, true, true, true, entry.direction())));
+            }
         }
         List<RouteConfigStore.RouteConfig> routes;
         try {
