@@ -36,9 +36,10 @@ public final class RailGraphSectionStore {
             if (section == null || blank(section.dimension) || blank(section.sectionId)
                     || section.edges == null || section.edges.isEmpty() || section.edges.size() > MAX_EDGES_PER_SECTION
                     || section.entryAnchors == null || section.entryAnchors.size() > 128
-                    || section.label == null || section.label.length() > 48
+                    || section.label != null && section.label.length() > 48
                     || !ids.add(section.dimension + "#" + section.sectionId))
                 throw new IOException("Invalid or duplicate graph section");
+            if (section.label == null || section.label.isBlank()) section.label = "閉塞";
             if (section.edges.stream().anyMatch(RailGraphSectionStore::blank))
                 throw new IOException("Graph section contains a blank edge identity");
             if (section.enabled) {
