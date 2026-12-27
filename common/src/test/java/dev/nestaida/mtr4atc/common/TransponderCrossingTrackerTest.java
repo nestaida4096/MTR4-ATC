@@ -68,6 +68,21 @@ class TransponderCrossingTrackerTest {
     }
 
     @Test
+    void detectsCrossingWithMtrSimulatorDimensionFormat() {
+        var tracker = new TransponderCrossingTracker();
+        var mtrVolume = new TransponderVolume("minecraft/overworld", "tp-MTR",
+                10, 0, 0, 11, 2, 2, new SignalValue(25));
+        var first = new VehicleSnapshot("minecraft/overworld", 77, true, false, true,
+                9, 1, 1, List.of("mtr:shared-car"), 1);
+        var second = new VehicleSnapshot("minecraft/overworld", 77, true, false, true,
+                12, 1, 1, List.of("mtr:shared-car"), 2);
+        assertTrue(tracker.update(first, List.of(mtrVolume)).isEmpty());
+        var events = tracker.update(second, List.of(mtrVolume));
+        assertEquals(1, events.size());
+        assertEquals(25, events.get(0).output().value());
+    }
+
+    @Test
     void dimensionMismatchDoesNotTrigger() {
         var tracker = new TransponderCrossingTracker();
         tracker.update(vehicle(1, 9, 1, 1, true, 1), List.of(TARGET));
