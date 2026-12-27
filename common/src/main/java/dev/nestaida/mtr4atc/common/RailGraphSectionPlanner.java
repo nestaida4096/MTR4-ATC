@@ -29,19 +29,23 @@ public final class RailGraphSectionPlanner {
         for (RailNodeId node : selectedNodes) {
             int selectedDegree = 0;
             for (RailEdgeId connected : graph.connectedEdges(node)) if (edges.contains(connected)) selectedDegree++;
-            int totalDegree = graph.nodeDegree(node);
-            int external = totalDegree - selectedDegree;
-            if (selectedDegree == 1 && external == 1) {
-                String stableAnchor = graph.dimension() + "|" + sectionId + "|" + node.value();
+            List<RailEdgeId> external = graph.connectedEdges(node).stream()
+                    .filter(connected -> !edges.contains(connected)).sorted().toList();
+            if (selectedDegree == 0 || external.isEmpty()) continue;
+            for (RailEdgeId approachEdge : external) {
+                String stableAnchor = graph.dimension() + "|" + sectionId + "|" + node.value()
+                        + "|" + approachEdge.value();
                 String transponderId = "vtx-" + UUID.nameUUIDFromBytes(stableAnchor.getBytes(StandardCharsets.UTF_8))
                         .toString().replace("-", "");
-                anchors.add(new RailGraphSectionPlan.EntryAnchor(transponderId, node, external));
-            } else if (external > 0) {
-                warnings.add("Boundary at " + node.value() + " has multiple approach directions; automatic entry placement is skipped");
+                anchors.add(new RailGraphSectionPlan.EntryAnchor(transponderId, node, external.size(), approachEdge));
+            }
+            if (external.size() > 1) {
+                warnings.add("Boundary at " + node.value() + " has " + external.size()
+                        + " external approaches; separate direction-filtered entry triggers were generated");
             }
         }
         anchors.sort(Comparator.comparing(anchor -> anchor.node()));
-        if (anchors.isEmpty()) warnings.add("No unambiguous entry node was found; automatic transponder placement is unavailable");
+        if (anchors.isEmpty()) warnings.add("No external entry rail was found; automatic transponder placement is unavailable");
         return new RailGraphSectionPlan(sectionId, graph.dimension(), graph.revision(), edges, anchors, warnings);
     }
 
