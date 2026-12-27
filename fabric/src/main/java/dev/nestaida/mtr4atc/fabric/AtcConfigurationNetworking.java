@@ -39,7 +39,11 @@ public final class AtcConfigurationNetworking {
             List<BlockPos> sectionMarkers = new ArrayList<>();
             List<String> routeSectionIds = new ArrayList<>();
             List<String> conflicts = new ArrayList<>();
-            String transponderId = "", protectedSectionId = "", nextSectionId = null;
+            List<String> sectionOperationIds = new ArrayList<>();
+            List<String> operationEdges = new ArrayList<>();
+            String transponderId = "", protectedSectionId = "", nextSectionId = null, sectionLabel = "";
+            int sectionOperation = -1;
+            boolean sectionEnabled = false;
             long graphRevision = -1;
             double pageCenterX = player.getX(), pageCenterZ = player.getZ(), pageRadius = 4096;
             if (action == 6) {
@@ -59,6 +63,18 @@ public final class AtcConfigurationNetworking {
                 int markerCount = bounded(buf.readVarInt(), 2, MAX_SELECTIONS, "group marker count");
                 for (int i = 0; i < markerCount; i++) sectionMarkers.add(buf.readBlockPos());
             }
+            if (action == 7) {
+                sectionOperation = bounded(buf.readVarInt(), 0, 6, "section operation");
+                int idCount = bounded(buf.readVarInt(), 1, 128, "section operation ID count");
+                for (int i = 0; i < idCount; i++) sectionOperationIds.add(buf.readString(128));
+                if (sectionOperation == 0) sectionEnabled = buf.readBoolean();
+                if (sectionOperation == 3 || sectionOperation == 4) {
+                    graphRevision = buf.readLong();
+                    int edgeCount = bounded(buf.readVarInt(), 1, 8192, "section operation edge count");
+                    for (int i = 0; i < edgeCount; i++) operationEdges.add(buf.readString(256));
+                }
+                if (sectionOperation == 6) sectionLabel = buf.readString(48);
+            }
             if (action == 1) {
                 transponderId = buf.readString(128);
                 int sectionCount = bounded(buf.readVarInt(), 1, MAX_SELECTIONS, "section count");
@@ -71,9 +87,13 @@ public final class AtcConfigurationNetworking {
             long finalGraphRevision = graphRevision;
             double finalPageCenterX = pageCenterX, finalPageCenterZ = pageCenterZ, finalPageRadius = pageRadius;
             String finalTransponderId = transponderId, finalProtectedId = protectedSectionId, finalNextId = nextSectionId;
+            int finalSectionOperation = sectionOperation;
+            boolean finalSectionEnabled = sectionEnabled;
+            String finalSectionLabel = sectionLabel;
             server.execute(() -> handle(player, action, oldRouteId, enabled, finalTransponderId,
                     routeSectionIds, finalProtectedId, finalNextId, sectionMarkers, conflicts, finalGraphRevision,
-                    finalPageCenterX, finalPageCenterZ, finalPageRadius));
+                    finalPageCenterX, finalPageCenterZ, finalPageRadius, finalSectionOperation,
+                    sectionOperationIds, operationEdges, finalSectionEnabled, finalSectionLabel));
         });
     }
 
@@ -86,7 +106,9 @@ public final class AtcConfigurationNetworking {
                                String transponderId, List<String> routeSectionIds,
                                String protectedSectionId, String nextSectionId, List<BlockPos> markerPositions,
                                List<String> conflicts, long graphRevision,
-                               double pageCenterX, double pageCenterZ, double pageRadius) {
+                               double pageCenterX, double pageCenterZ, double pageRadius,
+                               int sectionOperation, List<String> sectionOperationIds, List<String> operationEdges,
+                               boolean sectionEnabled, String sectionLabel) {
         if (!player.hasPermissionLevel(2)) {
             sendSnapshot(player, "Operator permission is required.");
             return;
@@ -110,6 +132,12 @@ public final class AtcConfigurationNetworking {
             if (action == 5) {
                 saveGraphSection(dimension, graphRevision, conflicts);
                 sendSnapshot(player, "Rail graph section saved; virtual entry anchors prepared.");
+                return;
+            }
+            if (action == 7) {
+                manageGraphSections(player, dimension, sectionOperation, sectionOperationIds,
+                        graphRevision, operationEdges, sectionEnabled, sectionLabel);
+                sendSnapshot(player, "Graph section operation completed.");
                 return;
             }
             if (action == 4) {
@@ -228,6 +256,103 @@ public final class AtcConfigurationNetworking {
         if (old != null && !old.transponderId.equals(transponderId)) {
             dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime
                     .setCustomRouteOverride(dimension, old.transponderId, false);
+        }
+    }
+
+    private static void manageGraphSections(ServerPlayerEntity player, String dimension, int operation,
+            List<String> ids, long graphRevision, List<String> edgeValues,
+            boolean enabled, String label) throws IOException {
+        List<RailGraphSectionStore.Section> sections = RailGraphSectionStore.list(dimension);
+        if (operation == 5) {
+            if (ids.size() < 2) throw new IOException("Select at least two sections to merge.");
+            Set<String> unique = new java.util.LinkedHashSet<>(ids);
+            if (unique.size() != ids.size()) throw new IOException("A section was selected more than once.");
+            List<String> allEdges = new ArrayList<>();
+            for (String id : unique) {
+                requireSectionMutable(dimension, id, sections, true);
+                RailGraphSectionStore.Section section = sections.stream()
+                        .filter(value -> value.sectionId.equals(id)).findFirst().orElseThrow();
+                allEdges.addAll(section.edges);
+            }
+            RailGraphSnapshot graph = currentGraph(dimension, graphRevision);
+            List<RailEdgeId> parsed = parseEdges(allEdges);
+            RailGraphSectionPlan merged;
+            try { merged = RailGraphSectionPlanner.plan(graph, parsed); }
+            catch (IllegalArgumentException exception) { throw new IOException("Merged sections must form one connected rail component: " + exception.getMessage(), exception); }
+            RailGraphSectionStore.replaceSections(dimension, unique, List.of(merged));
+            dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.invalidate(dimension);
+            return;
+        }
+
+        if (ids.size() != 1) throw new IOException("This operation requires exactly one section.");
+        String id = ids.get(0);
+        RailGraphSectionStore.Section source = sections.stream()
+                .filter(value -> value.sectionId.equals(id)).findFirst()
+                .orElseThrow(() -> new IOException("Selected graph section no longer exists."));
+        switch (operation) {
+            case 0 -> {
+                if (!enabled) requireSectionMutable(dimension, id, sections, true);
+                RailGraphSectionStore.setEnabled(dimension, id, enabled);
+            }
+            case 1 -> {
+                requireSectionMutable(dimension, id, sections, true);
+                RailGraphSectionStore.delete(dimension, id);
+            }
+            case 2 -> RailGraphSectionStore.duplicate(dimension, id);
+            case 3 -> {
+                requireSectionMutable(dimension, id, sections, true);
+                RailGraphSnapshot graph = currentGraph(dimension, graphRevision);
+                RailGraphSectionPlan plan = plan(graph, edgeValues);
+                RailGraphSectionStore.save(plan, id);
+            }
+            case 4 -> {
+                requireSectionMutable(dimension, id, sections, true);
+                RailGraphSnapshot graph = currentGraph(dimension, graphRevision);
+                Set<String> selected = new java.util.LinkedHashSet<>(edgeValues);
+                if (selected.size() != edgeValues.size() || !source.edges.containsAll(selected)
+                        || selected.isEmpty() || selected.size() == source.edges.size())
+                    throw new IOException("Select a non-empty proper subset of the source section rails.");
+                List<String> remainder = source.edges.stream().filter(value -> !selected.contains(value)).toList();
+                RailGraphSectionPlan first = plan(graph, new ArrayList<>(selected));
+                RailGraphSectionPlan second = plan(graph, remainder);
+                RailGraphSectionStore.replaceSections(dimension, Set.of(id), List.of(first, second));
+            }
+            case 6 -> RailGraphSectionStore.rename(dimension, id, label);
+            default -> throw new IOException("Unknown graph section operation.");
+        }
+        dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.invalidate(dimension);
+    }
+
+    private static RailGraphSnapshot currentGraph(String dimension, long revision) throws IOException {
+        RailGraphSnapshot graph = TscRailGraphBridge.snapshot(dimension)
+                .orElseThrow(() -> new IOException(TscRailGraphBridge.status(dimension)));
+        if (graph.revision() != revision) throw new IOException("Rail graph changed; refresh the map and retry.");
+        return graph;
+    }
+
+    private static List<RailEdgeId> parseEdges(List<String> values) throws IOException {
+        List<RailEdgeId> result = new ArrayList<>();
+        try { for (String value : values) result.add(RailEdgeId.parse(value)); }
+        catch (IllegalArgumentException exception) { throw new IOException("Invalid rail edge identity.", exception); }
+        return result;
+    }
+
+    private static RailGraphSectionPlan plan(RailGraphSnapshot graph, List<String> values) throws IOException {
+        try { return RailGraphSectionPlanner.plan(graph, parseEdges(values)); }
+        catch (IllegalArgumentException exception) { throw new IOException(exception.getMessage(), exception); }
+    }
+
+    private static void requireSectionMutable(String dimension, String id,
+            List<RailGraphSectionStore.Section> sections, boolean requireNoRouteReferences) throws IOException {
+        if (VehicleSnapshotBridge.isGraphSectionBusy(dimension, id))
+            throw new IOException("Section is occupied or reserved; wait until its full train footprint has cleared.");
+        if (requireNoRouteReferences) {
+            for (RouteConfigStore.RouteConfig route : RouteConfigStore.load()) {
+                if (!route.dimension.equals(dimension)) continue;
+                if (route.sections.contains(id) || route.protectedSection.equals(id)
+                        || id.equals(route.nextSection))
+                    throw new IOException("A saved route references this section. Edit or remove that route first.");
+            }
         }
     }
 
