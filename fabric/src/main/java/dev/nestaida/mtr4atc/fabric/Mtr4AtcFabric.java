@@ -26,7 +26,9 @@ public final class Mtr4AtcFabric implements ModInitializer {
             Registries.BLOCK, id("transponder"),
             new TransponderBlock(AbstractBlock.Settings.create().strength(2.0f).requiresTool()));
     public static final Item TRANSPONDER_ITEM = Registry.register(
-            Registries.ITEM, id("transponder"), new BlockItem(TRANSPONDER, new Item.Settings()));
+            Registries.ITEM, id("transponder"), new TransponderBlockItem(TRANSPONDER, new Item.Settings()));
+    public static final Item TRANSPONDER_BRUSH = Registry.register(
+            Registries.ITEM, id("transponder_brush"), new TransponderBrushItem(new Item.Settings().maxCount(1)));
     public static final BlockEntityType<TransponderBlockEntity> TRANSPONDER_ENTITY =
             Registry.register(Registries.BLOCK_ENTITY_TYPE, id("transponder"),
                     BlockEntityType.Builder.create(TransponderBlockEntity::new, TRANSPONDER).build(null));
@@ -34,6 +36,7 @@ public final class Mtr4AtcFabric implements ModInitializer {
     @Override
     public void onInitialize() {
         VehicleSignalStateNetworking.register();
+        TransponderConfigurationNetworking.register();
         CommandRegistrationCallback.EVENT.register(
                 (dispatcher, registryAccess, environment) -> TransponderCommands.register(dispatcher));
         ServerChunkEvents.CHUNK_LOAD.register(TransponderRegistry::onChunkLoad);

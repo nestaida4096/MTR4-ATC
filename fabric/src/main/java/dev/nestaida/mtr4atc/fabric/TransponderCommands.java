@@ -3,9 +3,9 @@ package dev.nestaida.mtr4atc.fabric;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.nestaida.mtr4atc.common.DistanceSignalBand;
 import dev.nestaida.mtr4atc.common.DynamicSignalProfile;
-import net.minecraft.block.BlockState;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.text.Text;
@@ -19,32 +19,32 @@ public final class TransponderCommands {
     private TransponderCommands() {}
 
     public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        dispatcher.register(CommandManager.literal("mtr4atc")
-                .requires(source -> source.hasPermissionLevel(2))
-                .then(CommandManager.literal("reload").executes(context -> {
-                    VehicleScriptRuntime.load();
-                    context.getSource().sendFeedback(
-                            () -> Text.literal("MTR4-ATC server-side vehicle profiles reloaded"), false);
-                    return 1;
-                }))
-                .then(CommandManager.literal("terminal")
-                        .then(CommandManager.argument("x", IntegerArgumentType.integer())
-                                .then(CommandManager.argument("y", IntegerArgumentType.integer())
-                                        .then(CommandManager.argument("z", IntegerArgumentType.integer())
-                                                .then(CommandManager.argument("mode", StringArgumentType.word())
-                                                        .then(CommandManager.argument("settings", StringArgumentType.greedyString())
-                                                                .executes(context -> configureTerminal(
-                                                                        context.getSource(),
-                                                                        IntegerArgumentType.getInteger(context, "x"),
-                                                                        IntegerArgumentType.getInteger(context, "y"),
-                                                                        IntegerArgumentType.getInteger(context, "z"),
-                                                                        StringArgumentType.getString(context, "mode"),
-                                                                        StringArgumentType.getString(context, "settings")))))))));
+        LiteralArgumentBuilder<ServerCommandSource> root = CommandManager.literal("mtr4atc")
+                .requires(source -> source.hasPermissionLevel(2));
+        root.then(CommandManager.literal("reload").executes(context -> {
+            VehicleScriptRuntime.load();
+            context.getSource().sendFeedback(
+                    () -> Text.literal("MTR4-ATC server-side vehicle profiles reloaded"), false);
+            return 1;
+        }));
+        root.then(CommandManager.literal("terminal")
+                .then(CommandManager.argument("x", IntegerArgumentType.integer())
+                .then(CommandManager.argument("y", IntegerArgumentType.integer())
+                .then(CommandManager.argument("z", IntegerArgumentType.integer())
+                .then(CommandManager.argument("mode", StringArgumentType.word())
+                .then(CommandManager.argument("settings", StringArgumentType.greedyString())
+                .executes(context -> configureTerminal(
+                        context.getSource(),
+                        new BlockPos(IntegerArgumentType.getInteger(context, "x"),
+                                IntegerArgumentType.getInteger(context, "y"),
+                                IntegerArgumentType.getInteger(context, "z")),
+                        StringArgumentType.getString(context, "mode"),
+                        StringArgumentType.getString(context, "settings")))))))));
+        dispatcher.register(root);
     }
 
-    private static int configureTerminal(ServerCommandSource source, int x, int y, int z,
-                                          String mode, String settings) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        BlockPos pos = new BlockPos(x, y, z);
+    private static int configureTerminal(ServerCommandSource source, BlockPos pos,
+                                          String mode, String settings) {
         if (source.getWorld().getBlockState(pos.up()).isAir()) {
             source.sendError(Text.literal("A transponder terminal must be directly beneath a rail/block."));
             return 0;
@@ -54,39 +54,39 @@ public final class TransponderCommands {
             return 0;
         }
         try {
-            if ("static".equalsIgnoreCase(mode)) {
-                int value = Integer.parseInt(settings.trim());
-                terminal.configureStatic(terminal.getTransponderId(), value);
-                source.sendFeedback(() -> Text.literal("Static terminal configured: " + value), false);
-                return 1;
-            }
-            if ("dynamic".equalsIgnoreCase(mode)) {
-                String[] parts = settings.trim().split("\\s+", 3);
-                if (parts.length != 3) throw new IllegalArgumentException(
-                        "Dynamic settings format: <clearValue> <unknownSafeValue> <maxDistance:value,...>");
-                int clearValue = Integer.parseInt(parts[0]);
-                int unknownValue = Integer.parseInt(parts[1]);
-                String[] encodedBands = parts[2].split(",");
-                if (encodedBands.length < 1 || encodedBands.length > 32)
-                    throw new IllegalArgumentException("Dynamic profiles require 1..32 distance bands");
-                List<DistanceSignalBand> bands = new ArrayList<>();
-                for (String encoded : encodedBands) {
-                    String[] pair = encoded.trim().split(":", 2);
-                    if (pair.length != 2) throw new IllegalArgumentException("Each band must be maxDistance:value");
-                    bands.add(new DistanceSignalBand(Double.parseDouble(pair[0]), Integer.parseInt(pair[1])));
-                }
-                DynamicSignalProfile profile = new DynamicSignalProfile(bands, clearValue, unknownValue);
-                terminal.configureDynamic(terminal.getTransponderId(), profile);
-                source.sendFeedback(() -> Text.literal(
-                        "Dynamic terminal configured with " + profile.bands().size()
-                                + " distance bands. Unknown MTR observations use safe value "
-                                + profile.unknownValue() + "."), false);
-                return 1;
-            }
-            throw new IllegalArgumentException("Mode must be static or dynamic");
+            applySettings(terminal, mode, settings);
+            source.sendFeedback(() -> Text.literal("Transponder configured: " + mode), false);
+            return 1;
         } catch (RuntimeException exception) {
             source.sendError(Text.literal("Terminal configuration rejected: " + exception.getMessage()));
             return 0;
         }
+    }
+
+    public static void applySettings(TransponderBlockEntity terminal, String mode, String settings) {
+        if ("static".equalsIgnoreCase(mode)) {
+            terminal.configureStatic(terminal.getTransponderId(), Integer.parseInt(settings.trim()));
+            return;
+        }
+        if ("dynamic".equalsIgnoreCase(mode)) {
+            String[] parts = settings.trim().split("\\s+", 3);
+            if (parts.length != 3) throw new IllegalArgumentException(
+                    "Expected <clearValue> <unknownSafeValue> <maxDistance:value,...>");
+            int clearValue = Integer.parseInt(parts[0]);
+            int unknownValue = Integer.parseInt(parts[1]);
+            String[] encodedBands = parts[2].split(",");
+            if (encodedBands.length < 1 || encodedBands.length > 32)
+                throw new IllegalArgumentException("Dynamic profiles require 1..32 distance bands");
+            List<DistanceSignalBand> bands = new ArrayList<>();
+            for (String encoded : encodedBands) {
+                String[] pair = encoded.trim().split(":", 2);
+                if (pair.length != 2) throw new IllegalArgumentException("Each band must be maxDistance:value");
+                bands.add(new DistanceSignalBand(Double.parseDouble(pair[0]), Integer.parseInt(pair[1])));
+            }
+            terminal.configureDynamic(terminal.getTransponderId(),
+                    new DynamicSignalProfile(bands, clearValue, unknownValue));
+            return;
+        }
+        throw new IllegalArgumentException("Mode must be static or dynamic");
     }
 }

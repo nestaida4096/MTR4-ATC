@@ -13,12 +13,14 @@ import net.minecraft.util.math.BlockPos;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 public final class TransponderBlockEntity extends BlockEntity {
     private int signalValue;
     private String transponderId;
     private TransponderMode mode = TransponderMode.STATIC;
     private DynamicSignalProfile dynamicProfile;
+    private UUID owner;
 
     public TransponderBlockEntity(BlockPos pos, BlockState state) {
         super(Mtr4AtcFabric.TRANSPONDER_ENTITY, pos, state);
@@ -33,6 +35,9 @@ public final class TransponderBlockEntity extends BlockEntity {
     public String getTransponderId() { return transponderId; }
     public TransponderMode getMode() { return mode; }
     public DynamicSignalProfile getDynamicProfile() { return dynamicProfile; }
+    public UUID getOwner() { return owner; }
+    public boolean isOwner(UUID playerId) { return owner != null && owner.equals(playerId); }
+    public void assignOwnerIfAbsent(UUID playerId) { if (owner == null && playerId != null) { owner = playerId; markDirty(); } }
 
     /** Backwards-compatible configuration path; legacy callers always configure a static terminal. */
     public void configure(String id, int value) { configureStatic(id, value); }
@@ -41,6 +46,7 @@ public final class TransponderBlockEntity extends BlockEntity {
         validateId(id);
         transponderId = id;
         signalValue = value;
+        owner = nbt.containsUuid("Owner") ? nbt.getUuid("Owner") : null;
         mode = TransponderMode.STATIC;
         dynamicProfile = null;
         refresh();
@@ -74,6 +80,7 @@ public final class TransponderBlockEntity extends BlockEntity {
         nbt.putInt("SignalValue", signalValue);
         nbt.putString("TransponderId", transponderId);
         nbt.putString("Mode", mode.name());
+        if (owner != null) nbt.putUuid("Owner", owner);
         if (mode == TransponderMode.DYNAMIC && dynamicProfile != null) {
             nbt.putInt("ClearValue", dynamicProfile.clearValue());
             nbt.putInt("UnknownValue", dynamicProfile.unknownValue());
