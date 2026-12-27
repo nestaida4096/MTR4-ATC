@@ -8,6 +8,11 @@ import dev.nestaida.mtr4atc.common.VehicleSnapshot;
 import dev.nestaida.mtr4atc.common.VehicleSnapshotEventGate;
 import dev.nestaida.mtr4atc.common.VehicleSnapshotHandoff;
 import dev.nestaida.mtr4atc.fabric.Mtr4AtcFabric;
+import dev.nestaida.mtr4atc.fabric.mixin.access.VehicleSchemaAccessor;
+import org.mtr.core.data.Position;
+import org.mtr.core.data.VehiclePosition;
+import org.mtr.libraries.it.unimi.dsi.fastutil.objects.Object2ObjectAVLTreeMap;
+import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import dev.nestaida.mtr4atc.fabric.TransponderRegistry;
 import org.mtr.core.data.Vehicle;
 import org.mtr.core.simulation.Simulator;
@@ -37,7 +42,8 @@ public final class VehicleSnapshotBridge {
     private VehicleSnapshotBridge() {}
 
     /** Called at the tail of server-side Vehicle.simulate while its Simulator context is active. */
-    public static void capture(Vehicle vehicle, boolean clientSide) {
+    public static void capture(Vehicle vehicle, boolean clientSide,
+            ObjectArrayList<Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>>> vehiclePositions) {
         if (clientSide) return;
         Simulator simulator = SimulatorContext.current();
         if (simulator == null) return;
@@ -62,10 +68,15 @@ public final class VehicleSnapshotBridge {
                     footprint.add(new Vec3(second.x(), second.y(), second.z()));
                 }));
 
+        double horizon = TransponderRegistry.maximumDynamicDistanceMeters(simulator.dimension);
+        double nearestObstacleDistance = horizon > 0
+                ? TscOccupancyDistance.nearestOccupiedDistanceMeters(
+                        vehicle, vehiclePositions, ((VehicleSchemaAccessor) vehicle).mtr4atc$getRailProgress(), horizon)
+                : Double.NaN;
         VehicleSnapshot snapshot = new VehicleSnapshot(
                 simulator.dimension, vehicle.getId(), onRoute, vehicle.getReversed(), vehicle.isMoving(),
                 head == null ? 0 : head.x(), head == null ? 0 : head.y(), head == null ? 0 : head.z(),
-                cars, System.nanoTime(), footprint);
+                cars, System.nanoTime(), footprint, nearestObstacleDistance);
         HANDOFF.offer(snapshot);
         if (!SERVER_EVENTS.offer(snapshot)) {
             droppedServerEvents.increment();
