@@ -27,14 +27,16 @@ Artifacts are uploaded only after a successful build and expire after 30 days. U
 You normally do not need to place section markers or transponder blocks manually.
 
 1. Press `O` in the world to open the TSC rail graph map.
-2. Click connected rails to select the edges that form one section. Right-drag to pan and use the wheel to zoom.
-3. Select **Save as section**. The server generates the section ID.
-4. At boundaries with exactly one unambiguous approach rail, the server creates virtual entry transponders on the approach side and generates the default route automatically. No physical block placement is required.
-5. Create adjacent sections in the same way. Where the next section is uniquely identifiable, it is used for the look-ahead aspect check.
+2. Click connected rails to select one section. Right-drag pans; the wheel zooms. End nodes, branch nodes and existing section boundaries are shown.
+3. Select **Preview** to validate connectivity and inspect generated entry triggers and their directions before applying.
+4. Select **Save new section**. The server generates the internal section ID.
+5. A direction-filtered virtual transponder is generated on each external approach rail at the section boundary. Branches receive separate triggers for each approach rail; reverse-direction crossings are ignored.
+6. Open **Section management** to rename, enable/disable, duplicate, delete, merge, edit or split saved sections. Duplicates start disabled. The server revalidates connectivity and overlap for edits, splits, merges and activation.
+7. Open **Route management** to select virtual transponders and sections. The route preview overlays the protected section, look-ahead section and selected entry direction on the map.
 
-Ambiguous junction boundaries are deliberately skipped and shown as warnings. The automatic workflow does not create a transponder where the approach direction is unclear. If a saved rail edge disappears or no longer matches the TSC graph, the section becomes unavailable and route reservation is rejected.
+Section edit/split/merge/delete is rejected while a section is occupied or reserved, or while a saved route references it. Edit or remove the referencing route first. A section with missing graph edges is unavailable and cannot be reserved.
 
-The map uses TSC rail data and sampled RailMath curves. It does not force-load Minecraft chunks. Panning and zooming request new pages around the current viewport; each page is limited to a 4096-block radius and at most 4096 rails.
+The map uses TSC rail data and sampled RailMath curves. It never force-loads Minecraft chunks. Panning and zooming request pages around the viewport; each page is limited to a 4096-block radius and 4096 rails.
 
 ## 4. Blocks
 
@@ -52,16 +54,11 @@ If the blocks are not visible in the creative inventory, an operator can obtain 
 
 Block placement is performed in-world. Route and marker configuration is handled through the operator GUI; server-side changes require operator permission.
 
-## 5. Place section markers and transponders
+## 5. Legacy block-marker workflow
 
-You do not need to type IDs or coordinates into commands.
+Use the rail-graph workflow for normal configuration. The `mtr4_atc:track_section` and `mtr4_atc:transponder` blocks remain only for compatibility with existing worlds and migration. New graph sections and routes do not require these blocks to be placed.
 
-1. Place `mtr4_atc:track_section` where track occupancy should be monitored.
-2. Place `mtr4_atc:transponder` where a wayside trigger is required.
-3. Press `O` to open the rail graph map, then select **Route management** to open the legacy block-marker route editor.
-4. The GUI lists markers currently loaded in the active dimension.
-
-Each marker receives a persistent internal ID automatically when placed. Operators do not enter IDs or coordinates. To combine multiple markers into one logical section, select them in the GUI and choose **Group sections**; the server generates the shared section ID. Grouped markers must be in the same chunk so they become unavailable together when that chunk unloads. For safety, remove or edit routes that reference the old sections before grouping. Markers in unloaded chunks disappear from the available list and their sections fail safe as unavailable. The mod never force-loads chunks.
+Legacy markers are read only from already-loaded chunks. Unloaded markers are unavailable; the mod never force-loads their chunks.
 
 To obtain the blocks:
 
@@ -83,9 +80,9 @@ Route creation, editing and deletion are managed through the ATC screen. Normal 
 
 The server generates the internal route ID and preserves it when the route is edited. Operators do not enter route IDs, section IDs, transponder IDs, coordinates, CSV lists or raw signal integers.
 
-Default aspect values are STOP=`0`, CAUTION=`1`, and PROCEED=`2`. On save, the server checks operator permission, marker existence and loaded state, protected/look-ahead membership, duplicate transponder bindings and conflicting route references. A route that currently holds a reservation cannot be edited or deleted; wait until its reservation is released.
+Default aspect values are STOP=`0`, CAUTION=`1`, and PROCEED=`2`. On save, the server checks operator permission, virtual transponder availability, graph-section availability, protected/look-ahead membership, duplicate transponder bindings and conflicting route references. A route that currently holds a reservation cannot be edited or deleted; wait until its reservation is released.
 
-Select an existing route from the top selector to edit it. **Duplicate** creates a draft copy; choose a different transponder before saving it. **Preview** summarizes the selected route, and **Enable/Disable** changes its operating state. The list distinguishes ready, waiting for unloaded markers, and disabled routes. Delete is available from the same screen. A route with an active reservation cannot be edited, disabled or deleted. Only markers in the active dimension and currently loaded chunks are shown.
+Select an existing route from the top selector to edit it. **Duplicate** creates a draft copy; choose a different transponder before saving it. **Preview** opens the map with the selected sections, protected/look-ahead sections and entry direction highlighted, and **Enable/Disable** changes its operating state. The list distinguishes ready, waiting for unavailable graph data, and disabled routes. Delete is available from the same screen. A route with an active reservation cannot be edited, disabled or deleted. Only graph sections and virtual transponders available in the active dimension are shown.
 
 ## 7. Vehicle signal profiles
 
