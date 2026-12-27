@@ -51,6 +51,33 @@ class RailGraphSectionOccupancyTrackerTest {
     }
 
 
+
+    @Test
+    void disabledSectionStillTracksOccupancyAndCanOnlyBeReenabledWhenClear() {
+        RailNodeId first = new RailNodeId(0, 0, 0);
+        RailNodeId second = new RailNodeId(10, 0, 0);
+        RailGraphEdge edge = new RailGraphEdge(RailEdgeId.of(first, second), first, second,
+                false, false, false, List.of(first.center(), second.center()));
+        BlockSectionId section = new BlockSectionId("railsec-disabled");
+        var disabled = new RailGraphSectionOccupancyTracker.SectionGeometry(section, List.of(edge), false, true);
+        GroundInterlocking interlocking = new GroundInterlocking();
+        RailGraphSectionOccupancyTracker tracker = new RailGraphSectionOccupancyTracker();
+
+        tracker.update(new VehicleSnapshot("minecraft:overworld", 81, true, false, true,
+                4, 0.5, 0.5, List.of(), 1, List.of(new Vec3(4, 0.5, 0.5))),
+                List.of(disabled), interlocking);
+        assertTrue(interlocking.get(section).occupied());
+        assertFalse(interlocking.isAvailable(section));
+        assertFalse(interlocking.reserve(Set.of(section), UUID.randomUUID()));
+
+        tracker.update(new VehicleSnapshot("minecraft:overworld", 81, true, false, true,
+                100, 0.5, 100, List.of(), 2, List.of(new Vec3(100, 0.5, 100))),
+                List.of(disabled), interlocking);
+        assertFalse(interlocking.get(section).occupied());
+        interlocking.setAvailable(section, true);
+        assertTrue(interlocking.reserve(Set.of(section), UUID.randomUUID()));
+    }
+
     @Test
     void graphUnloadRetainsOccupancyAndReloadReconcilesWithoutFalseClear() {
         RailNodeId first = new RailNodeId(0, 0, 0);
