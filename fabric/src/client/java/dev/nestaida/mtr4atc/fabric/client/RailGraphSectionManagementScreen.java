@@ -81,7 +81,7 @@ public final class RailGraphSectionManagementScreen extends UiEngineScreen {
         value.graphSections().forEach(section -> present.add(section.id()));
         selected.retainAll(present);
         UiNode status = component("status");
-        if (status != null) status.setText(value.status());
+        if (status != null) status.setText(value.graphAvailable() ? value.status() : value.graphStatus());
         rebuildList();
         relayout();
     }
