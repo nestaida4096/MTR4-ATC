@@ -302,7 +302,7 @@ public final class RailGraphMapScreen extends UiEngineScreen {
     @Override public boolean mouseScrolled(double x, double y, double amount) {
         if (y >= 34 && y < height - 34) {
             double oldScale = scale;
-            double nextScale = Math.max(0.25, Math.min(32, scale * (amount > 0 ? 1.15 : 1 / 1.15)));
+            double nextScale = Math.max(0.05, Math.min(32, scale * (amount > 0 ? 1.15 : 1 / 1.15)));
             double worldX = centerX + (x - width * 0.5) / oldScale;
             double worldZ = centerZ + (y - height * 0.5) / oldScale;
             scale = nextScale;
