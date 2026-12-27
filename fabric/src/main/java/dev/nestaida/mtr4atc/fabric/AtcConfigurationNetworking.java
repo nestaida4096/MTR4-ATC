@@ -515,13 +515,14 @@ public final class AtcConfigurationNetworking {
                     Vec3 point = entry.getValue();
                     transponderEntries.putIfAbsent(entry.getKey(), new TransponderEntry(entry.getKey(),
                             new BlockPos((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z())),
-                            0, true));
+                            0, true, true, dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime
+                                    .virtualTransponderDirections(dimension).getOrDefault(entry.getKey(), new Vec3(0, 0, 0))));
                 });
         for (TransponderVolume transponder : TransponderRegistry.volumes(dimension).stream().limit(4096).toList()) {
             transponderEntries.putIfAbsent(transponder.transponderId(), new TransponderEntry(
                     transponder.transponderId(),
                     new BlockPos((int) transponder.minX(), (int) transponder.minY(), (int) transponder.minZ()),
-                    transponder.output().value(), false, false, Vec3.ZERO));
+                    transponder.output().value(), false, false, new Vec3(0, 0, 0)));
         }
 
         List<RouteConfigStore.RouteConfig> routes;
