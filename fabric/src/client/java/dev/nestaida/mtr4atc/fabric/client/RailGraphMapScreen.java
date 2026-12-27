@@ -16,6 +16,7 @@ public final class RailGraphMapScreen extends UiEngineScreen {
     private final String sourceSectionId;
     private final boolean splitMode;
     private final Set<String> previewSectionIds;
+    private final Set<String> previewConflictSectionIds;
     private final String previewTransponderId;
     private final String previewLabel;
     private boolean sourceSelectionInitialized;
@@ -27,22 +28,28 @@ public final class RailGraphMapScreen extends UiEngineScreen {
     private long lastPageRequestNanos;
     private String status = "レールをクリックして選択。右ドラッグで移動、ホイールで拡大縮小。";
 
-    public RailGraphMapScreen() { this(null, false, Set.of(), "", ""); }
+    public RailGraphMapScreen() { this(null, false, Set.of(), Set.of(), "", ""); }
 
     public RailGraphMapScreen(String sourceSectionId, boolean splitMode) {
-        this(sourceSectionId, splitMode, Set.of(), "", "");
+        this(sourceSectionId, splitMode, Set.of(), Set.of(), "", "");
     }
 
     public RailGraphMapScreen(Set<String> routeSections, String transponderId, String previewLabel) {
-        this(null, false, routeSections, transponderId, previewLabel);
+        this(routeSections, Set.of(), transponderId, previewLabel);
+    }
+
+    public RailGraphMapScreen(Set<String> routeSections, Set<String> conflictSections,
+                              String transponderId, String previewLabel) {
+        this(null, false, routeSections, conflictSections, transponderId, previewLabel);
     }
 
     private RailGraphMapScreen(String sourceSectionId, boolean splitMode, Set<String> routeSections,
-                               String transponderId, String previewLabel) {
+                               Set<String> conflictSections, String transponderId, String previewLabel) {
         super(Text.literal("MTR4-ATC Rail Graph"));
         this.sourceSectionId = sourceSectionId;
         this.splitMode = splitMode;
         this.previewSectionIds = Set.copyOf(routeSections);
+        this.previewConflictSectionIds = Set.copyOf(conflictSections);
         this.previewTransponderId = transponderId == null ? "" : transponderId;
         this.previewLabel = previewLabel == null ? "" : previewLabel;
     }
@@ -116,6 +123,7 @@ public final class RailGraphMapScreen extends UiEngineScreen {
             for (AtcClientNetworking.GraphEdge edge : snapshot.graphEdges()) {
                 int color = selected.contains(edge.id()) ? 0xFFFFB347
                         : previewSectionIds.contains(edge.sectionId()) ? 0xFFB48AE0
+                        : previewConflictSectionIds.contains(edge.sectionId()) ? 0xFFE06C75
                         : !edge.sectionId().isEmpty() ? 0xFF69B77B : 0xFF6F9DB5;
                 for (int point = 1; point < edge.points().size(); point++) {
                     AtcClientNetworking.MapPoint a = edge.points().get(point - 1);
