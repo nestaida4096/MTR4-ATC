@@ -117,7 +117,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
         }
         pendingNewSave = false;
         UiNode status = component("status");
-        if (status != null) status.setText(value.status());
+        if (status != null) status.setText(value.graphAvailable() ? value.status() : value.graphStatus());
         rebuildOptions();
         if (!editingRouteId.isEmpty()) selectRouteById(editingRouteId);
         relayout();
