@@ -21,6 +21,10 @@ public final class TransponderCommands {
     public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
         LiteralArgumentBuilder<ServerCommandSource> root = CommandManager.literal("mtr4atc")
                 .requires(source -> source.hasPermissionLevel(2));
+        root.then(CommandManager.literal("status").executes(context -> {
+            sourceStatus(context.getSource());
+            return 1;
+        }));
         root.then(CommandManager.literal("reload").executes(context -> {
             VehicleScriptRuntime.load();
             ScriptPackTransferNetworking.reloadApprovals();
@@ -70,6 +74,18 @@ public final class TransponderCommands {
         dispatcher.register(root);
     }
 
+    private static void sourceStatus(ServerCommandSource source) {
+        source.sendFeedback(() -> Text.literal(String.format(java.util.Locale.ROOT,
+                "ATC runtime: profiles=%d executed=%d missing=%d failures=%d activeCaps=%d clampedTicks=%d",
+                VehicleScriptRuntime.profileCount(), VehicleScriptRuntime.executedCount(),
+                VehicleScriptRuntime.missingCount(), VehicleScriptRuntime.failureCount(),
+                VehicleScriptRuntime.activeSpeedLimitCount(), VehicleScriptRuntime.clampedTickCount())), false);
+        source.sendFeedback(() -> Text.literal("Last action: " + VehicleScriptRuntime.lastActionSummary()), false);
+        source.sendFeedback(() -> Text.literal("Tracked vehicles="
+                + dev.nestaida.mtr4atc.fabric.tsc.VehicleCommandDispatcher.trackedTargets()
+                + " pendingCommands=" + dev.nestaida.mtr4atc.fabric.tsc.VehicleCommandDispatcher.pendingCommands()), false);
+    }
+
     private static int listNearbyVehicles(ServerCommandSource source, int radius) {
         var origin = source.getPosition();
         // MTR/TSC uses "namespace/path" (e.g. "minecraft/overworld"),
@@ -94,6 +110,11 @@ public final class TransponderCommands {
                     "Consist ID=%d distance=%.1fm head=(%.1f, %.1f, %.1f) reversed=%s moving=%s cars=%d",
                     snapshot.consistId(), distance, snapshot.headX(), snapshot.headY(), snapshot.headZ(),
                     snapshot.reversed(), snapshot.moving(), snapshot.carVehicleIds().size())), false);
+            Double atcCap = dev.nestaida.mtr4atc.fabric.tsc.VehicleCommandDispatcher.speedLimitKmh(
+                    mtrDimension, snapshot.consistId());
+            source.sendFeedback(() -> Text.literal(atcCap == null
+                    ? "  ATC speed cap=NONE"
+                    : String.format(java.util.Locale.ROOT, "  ATC speed cap=%.3f km/h", atcCap)), false);
             for (int i = 0; i < snapshot.carVehicleIds().size(); i++) {
                 String vehicleId = snapshot.carVehicleIds().get(i);
                 boolean matched = VehicleScriptRuntime.hasProfile(vehicleId);
