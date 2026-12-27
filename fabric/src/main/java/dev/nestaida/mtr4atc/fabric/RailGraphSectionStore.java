@@ -81,21 +81,26 @@ public final class RailGraphSectionStore {
         save(plan, null);
     }
 
-    public static synchronized void save(RailGraphSectionPlan plan, String replaceSectionId) throws IOException {
+    public static synchronized void validatePlan(RailGraphSectionPlan plan, String replaceSectionId) throws IOException {
         if (plan.edges().isEmpty() || plan.edges().size() > MAX_EDGES_PER_SECTION)
             throw new IOException("Graph section edge count is outside allowed limits");
+        Set<String> selected = new HashSet<>();
+        plan.edges().forEach(edge -> selected.add(edge.value()));
+        if (selected.size() != plan.edges().size()) throw new IOException("Selected rail list contains duplicates");
+        for (Section existing : load()) {
+            if (!existing.dimension.equals(plan.dimension())
+                    || existing.sectionId.equals(replaceSectionId)
+                    || existing.sectionId.equals(plan.sectionId()) || !existing.enabled) continue;
+            for (String edge : existing.edges) if (selected.contains(edge))
+                throw new IOException("A selected rail already belongs to another enabled ATC section");
+        }
+    }
+
+    public static synchronized void save(RailGraphSectionPlan plan, String replaceSectionId) throws IOException {
+        validatePlan(plan, replaceSectionId);
         List<Section> sections = new ArrayList<>(load());
         Set<String> selected = new HashSet<>();
         plan.edges().forEach(edge -> selected.add(edge.value()));
-        for (Section existing : sections) {
-            if (!existing.dimension.equals(plan.dimension())
-                    || existing.sectionId.equals(replaceSectionId)
-                    || existing.sectionId.equals(plan.sectionId())) continue;
-            if (existing.enabled) {
-                for (String edge : existing.edges) if (selected.contains(edge))
-                    throw new IOException("A selected rail already belongs to another enabled ATC section");
-            }
-        }
         Section section = new Section();
         section.dimension = plan.dimension();
         section.sectionId = plan.sectionId();
