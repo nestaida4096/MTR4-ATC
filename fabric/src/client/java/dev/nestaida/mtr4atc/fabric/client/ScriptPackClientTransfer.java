@@ -33,7 +33,7 @@ public final class ScriptPackClientTransfer {
         try {
             Resource manifestResource = resources.getResource(MANIFEST_ID).orElse(null);
             if (manifestResource == null) return;
-            String packId = manifestResource.getPackId();
+            String packId = manifestResource.getResourcePackName();
             byte[] manifestJson = readBounded(manifestResource.getInputStream(), MAX_MANIFEST_BYTES);
             ManifestFile file = GSON.fromJson(new String(manifestJson, StandardCharsets.UTF_8), ManifestFile.class);
             if (file == null || file.apiVersion != 1 || file.version == null || file.scripts == null
@@ -43,7 +43,7 @@ public final class ScriptPackClientTransfer {
             int totalBytes = 0;
             for (ScriptPackSecurity.Descriptor descriptor : manifest.scripts()) {
                 Resource resource = resources.getResource(new Identifier(Mtr4AtcFabric.MOD_ID, descriptor.path())).orElse(null);
-                if (resource == null || !packId.equals(resource.getPackId()))
+                if (resource == null || resource.getPack() != manifestResource.getPack())
                     throw new IOException("Script is missing or belongs to another resource pack: " + descriptor.path());
                 byte[] content = readBounded(resource.getInputStream(), MAX_SCRIPT_BYTES);
                 if (content.length != descriptor.sizeBytes() || !ScriptPackSecurity.sha256(content).equals(descriptor.sha256()))
