@@ -25,8 +25,12 @@ public final class TscRailGraphBridge {
     private TscRailGraphBridge() {}
 
     public static void capture(Simulator simulator) {
+        // TSC stores dimensions as "namespace/path" (for example minecraft/overworld),
+        // while Minecraft callers use Identifier.toString() ("namespace:path").
+        // Normalize at the bridge boundary so capture and lookup share one key format.
+        String dimension = normalizeDimension(simulator.dimension);
         long now = System.nanoTime();
-        Published previous = PUBLISHED.get(simulator.dimension);
+        Published previous = PUBLISHED.get(dimension);
         if (previous != null && now - previous.capturedAtNanos < REFRESH_NANOS) return;
         if (simulator.rails.size() > MAX_RAILS) {
             PUBLISHED.put(simulator.dimension, new Published(null, now, "TSC rail graph exceeds safety limit"));
@@ -49,7 +53,7 @@ public final class TscRailGraphBridge {
                 return;
             }
             long revision = REVISIONS.computeIfAbsent(simulator.dimension, ignored -> new AtomicLong()).incrementAndGet();
-            RailGraphSnapshot snapshot = new RailGraphSnapshot(simulator.dimension, revision, edges);
+            RailGraphSnapshot snapshot = new RailGraphSnapshot(dimension, revision, edges);
             PUBLISHED.put(simulator.dimension, new Published(snapshot, now, ""));
         } catch (RuntimeException exception) {
             PUBLISHED.put(simulator.dimension, new Published(null, now,
@@ -81,18 +85,40 @@ public final class TscRailGraphBridge {
     }
 
     public static Optional<RailGraphSnapshot> snapshot(String dimension) {
-        Published value = PUBLISHED.get(dimension);
+        Published value = PUBLISHED.get(normalizeDimension(dimension));
         if (value == null || value.snapshot == null
                 || System.nanoTime() - value.capturedAtNanos > MAX_GRAPH_STALE_NANOS) return Optional.empty();
         return Optional.of(value.snapshot);
     }
 
     public static String status(String dimension) {
-        Published value = PUBLISHED.get(dimension);
+        Published value = PUBLISHED.get(normalizeDimension(dimension));
         if (value == null) return "TSC rail graph has not been captured";
         if (System.nanoTime() - value.capturedAtNanos > MAX_GRAPH_STALE_NANOS)
             return "TSC rail graph snapshot is stale; waiting for a fresh simulator tick";
         return value.error;
+    }
+
+    /**
+     * Converts either TSC's namespace/path representation or Minecraft's
+     * namespace:path representation to Minecraft's canonical Identifier string.
+     */
+    static String normalizeDimension(String dimension) {
+        if (dimension == null || dimension.isBlank()) {
+            throw new IllegalArgumentException("Dimension identifier is blank");
+        }
+        int colon = dimension.indexOf(':');
+        if (colon >= 0) {
+            if (colon == 0 || colon == dimension.length() - 1 || dimension.indexOf(':', colon + 1) >= 0) {
+                throw new IllegalArgumentException("Invalid Minecraft dimension identifier: " + dimension);
+            }
+            return dimension;
+        }
+        int slash = dimension.indexOf('/');
+        if (slash <= 0 || slash == dimension.length() - 1) {
+            throw new IllegalArgumentException("Invalid TSC dimension identifier: " + dimension);
+        }
+        return dimension.substring(0, slash) + ":" + dimension.substring(slash + 1);
     }
 
     public static void clear() {
