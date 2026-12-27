@@ -61,7 +61,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
         UiNode actionBottom = node(UiNode.Kind.ROW, "action-bottom", "", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 20).gap(4);
         actionBottom.add(button("sections", "閉塞管理", 62));
         actionBottom.add(button("toggle", "停止/有効", 58));
-        actionBottom.add(button("preview", "概要", 48));
+        actionBottom.add(button("preview", "地図確認", 58));
         actionBottom.add(node(UiNode.Kind.SPACER, "action-bottom-spacer", "", UiNode.Sizing.FILL, 0, UiNode.Sizing.FIXED, 1));
         actionBottom.add(button("close", "閉じる", 56));
         actions.add(actionTop).add(actionBottom);
@@ -167,7 +167,7 @@ public final class AtcManagementScreen extends UiEngineScreen {
     }
 
     private String routeLabel(AtcClientNetworking.Route route) {
-        return "進路 " + (snapshot.routes().indexOf(route) + 1) + (route.enabled() ? (route.ready() ? "（稼働可能）" : "（マーカー待機）") : "（停止）") + " — " + route.sections().size() + "区間";
+        return "進路 " + (snapshot.routes().indexOf(route) + 1) + (route.enabled() ? (route.ready() ? "（稼働可能）" : "（閉塞待機）") : "（停止）") + " — " + route.sections().size() + "区間";
     }
 
     private String sectionLabel(String id) {
