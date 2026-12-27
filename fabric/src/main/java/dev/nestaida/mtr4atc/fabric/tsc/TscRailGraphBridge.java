@@ -18,6 +18,7 @@ public final class TscRailGraphBridge {
     private static final int MAX_RAILS = 100_000;
     private static final int MAX_GEOMETRY_SAMPLES = 64;
     private static final long REFRESH_NANOS = 3_000_000_000L;
+    private static final long MAX_GRAPH_STALE_NANOS = 10_000_000_000L;
     private static final Map<String, Published> PUBLISHED = new ConcurrentHashMap<>();
     private static final Map<String, AtomicLong> REVISIONS = new ConcurrentHashMap<>();
 
@@ -81,12 +82,17 @@ public final class TscRailGraphBridge {
 
     public static Optional<RailGraphSnapshot> snapshot(String dimension) {
         Published value = PUBLISHED.get(dimension);
-        return value == null ? Optional.empty() : Optional.ofNullable(value.snapshot);
+        if (value == null || value.snapshot == null
+                || System.nanoTime() - value.capturedAtNanos > MAX_GRAPH_STALE_NANOS) return Optional.empty();
+        return Optional.of(value.snapshot);
     }
 
     public static String status(String dimension) {
         Published value = PUBLISHED.get(dimension);
-        return value == null ? "TSC rail graph has not been captured" : value.error;
+        if (value == null) return "TSC rail graph has not been captured";
+        if (System.nanoTime() - value.capturedAtNanos > MAX_GRAPH_STALE_NANOS)
+            return "TSC rail graph snapshot is stale; waiting for a fresh simulator tick";
+        return value.error;
     }
 
     public static void clear() {
