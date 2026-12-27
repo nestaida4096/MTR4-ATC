@@ -6,6 +6,8 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.nestaida.mtr4atc.common.DistanceSignalBand;
 import dev.nestaida.mtr4atc.common.DynamicSignalProfile;
+import dev.nestaida.mtr4atc.common.DynamicBlockSignalBand;
+import dev.nestaida.mtr4atc.common.DynamicBlockSignalProfile;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.text.Text;
@@ -167,10 +169,27 @@ public final class TransponderCommands {
                 if (pair.length != 2) throw new IllegalArgumentException("Each band must be maxDistance:value");
                 bands.add(new DistanceSignalBand(Double.parseDouble(pair[0]), Integer.parseInt(pair[1])));
             }
-            terminal.configureDynamic(terminal.getTransponderId(),
-                    new DynamicSignalProfile(bands, clearValue, unknownValue));
+            terminal.configureDynamic(terminal.getTransponderId(), new DynamicSignalProfile(bands, clearValue, unknownValue));
             return;
         }
-        throw new IllegalArgumentException("Mode must be static or dynamic");
-    }
-}
+        if ("dynamic-blocks".equalsIgnoreCase(mode) || "dynamic_blocks".equalsIgnoreCase(mode)) {
+            String[] parts = settings.trim().split("\\s+", 3);
+            if (parts.length != 3) throw new IllegalArgumentException(
+                    "Expected <clearValue> <unknownSafeValue> <maximumBlockCount:value,...>");
+            int clearValue = Integer.parseInt(parts[0]);
+            int unknownValue = Integer.parseInt(parts[1]);
+            String[] encodedBands = parts[2].split(",");
+            if (encodedBands.length < 1 || encodedBands.length > 32)
+                throw new IllegalArgumentException("Block profiles require 1..32 bands");
+            List<DynamicBlockSignalBand> bands = new ArrayList<>();
+            for (String encoded : encodedBands) {
+                String[] pair = encoded.trim().split(":", 2);
+                if (pair.length != 2) throw new IllegalArgumentException("Each band must be maximumBlockCount:value");
+                bands.add(new DynamicBlockSignalBand(Integer.parseInt(pair[0]), Integer.parseInt(pair[1])));
+            }
+            terminal.configureDynamicBlocks(terminal.getTransponderId(),
+                    new DynamicBlockSignalProfile(bands, clearValue, unknownValue));
+            return;
+        }
+        throw new IllegalArgumentException("Mode must be static, dynamic or dynamic-blocks");
+    }}
