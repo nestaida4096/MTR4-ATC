@@ -12,10 +12,12 @@ public final class RailGraphSectionOccupancyTracker {
         String vehicleKey = snapshot.key();
         Set<BlockSectionId> previous = byVehicle.getOrDefault(vehicleKey, Set.of());
         Set<BlockSectionId> available = new HashSet<>();
+        Set<BlockSectionId> trackable = new HashSet<>();
         for (SectionGeometry section : sections) {
             interlocking.register(section.sectionId());
             interlocking.setAvailable(section.sectionId(), section.available());
             if (section.available()) available.add(section.sectionId());
+            if (section.trackable()) trackable.add(section.sectionId());
         }
 
         Set<BlockSectionId> next = new HashSet<>(previous);
@@ -27,13 +29,13 @@ public final class RailGraphSectionOccupancyTracker {
                     : snapshot.footprintPoints();
             Set<BlockSectionId> occupiedHere = new HashSet<>();
             for (SectionGeometry section : sections) {
-                if (!section.available()) continue;
+                if (!section.trackable()) continue;
                 if (points.stream().anyMatch(point -> section.edges().stream()
                         .anyMatch(edge -> distanceToPolylineSquared(point, edge.geometry()) <= MAX_DISTANCE_SQUARED))) {
                     occupiedHere.add(section.sectionId());
                 }
             }
-            next.removeAll(available);
+            next.removeAll(trackable);
             next.addAll(occupiedHere);
             if (next.isEmpty()) byVehicle.remove(vehicleKey);
             else byVehicle.put(vehicleKey, next);
@@ -41,7 +43,7 @@ public final class RailGraphSectionOccupancyTracker {
 
         Set<BlockSectionId> changed = new HashSet<>(previous);
         changed.addAll(next);
-        changed.retainAll(available);
+        changed.addAll(trackable);
         for (BlockSectionId id : changed) {
             boolean occupied = byVehicle.values().stream().anyMatch(ids -> ids.contains(id));
             interlocking.setOccupied(id, occupied);
@@ -70,12 +72,18 @@ public final class RailGraphSectionOccupancyTracker {
         return best;
     }
 
-    public record SectionGeometry(BlockSectionId sectionId, List<RailGraphEdge> edges, boolean available) {
+    public record SectionGeometry(BlockSectionId sectionId, List<RailGraphEdge> edges,
+                                  boolean available, boolean trackable) {
+        public SectionGeometry(BlockSectionId sectionId, List<RailGraphEdge> edges, boolean available) {
+            this(sectionId, edges, available, available);
+        }
         public SectionGeometry {
             Objects.requireNonNull(sectionId);
             edges = List.copyOf(edges);
-            if (available && (edges.isEmpty() || edges.stream().anyMatch(edge -> edge.geometry().size() < 2)))
-                throw new IllegalArgumentException("Available graph section must have complete rail geometry");
+            if ((available || trackable) && (edges.isEmpty()
+                    || edges.stream().anyMatch(edge -> edge.geometry().size() < 2)))
+                throw new IllegalArgumentException("Trackable graph section must have complete rail geometry");
+            if (available && !trackable) throw new IllegalArgumentException("Available section must be trackable");
         }
     }
 }
