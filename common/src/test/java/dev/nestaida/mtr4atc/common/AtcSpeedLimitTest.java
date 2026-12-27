@@ -20,6 +20,12 @@ class AtcSpeedLimitTest {
     }
 
     @Test
+    void missingTargetClearsTheLimit() {
+        assertNull(AtcSpeedLimit.kmhToMetersPerMillisecondOrNull(null));
+        assertEquals(0.01, AtcSpeedLimit.kmhToMetersPerMillisecondOrNull(36.0), 1.0E-15);
+    }
+
+    @Test
     void leavesMtrSpeedUntouchedWhenItIsAlreadyLowerOrLimitIsCleared() {
         assertEquals(new AtcSpeedLimit.Result(0.005, 10.0),
                 AtcSpeedLimit.clamp(0.005, 10.0, 50L, 0.01));
