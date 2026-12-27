@@ -627,17 +627,12 @@ public final class AtcConfigurationNetworking {
             out.writeString(TscRailGraphBridge.status(dimension), 512);
         }
         List<RailGraphSectionStore.Section> sentGraphSections = graphSections.stream().limit(512).toList();
-        int remainingSectionEdges = 8192;
         out.writeVarInt(sentGraphSections.size());
         for (RailGraphSectionStore.Section section : sentGraphSections) {
             out.writeString(section.sectionId, 128);
             out.writeString(section.label == null ? "閉塞" : section.label, 48);
             out.writeBoolean(section.enabled);
             out.writeVarInt(section.edges.size());
-            int count = Math.min(remainingSectionEdges, section.edges.size());
-            out.writeVarInt(count);
-            for (int i = 0; i < count; i++) out.writeString(section.edges.get(i), 256);
-            remainingSectionEdges -= count;
         }
         ServerPlayNetworking.send(player, RESPONSE, out);
     }
