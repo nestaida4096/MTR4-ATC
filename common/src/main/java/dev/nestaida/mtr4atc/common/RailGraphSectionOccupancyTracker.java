@@ -11,18 +11,20 @@ public final class RailGraphSectionOccupancyTracker {
                                      GroundInterlocking interlocking) {
         String vehicleKey = snapshot.key();
         Set<BlockSectionId> previous = byVehicle.getOrDefault(vehicleKey, Set.of());
-        Set<BlockSectionId> available = new HashSet<>();
         Set<BlockSectionId> trackable = new HashSet<>();
         for (SectionGeometry section : sections) {
             interlocking.register(section.sectionId());
             interlocking.setAvailable(section.sectionId(), section.available());
-            if (section.available()) available.add(section.sectionId());
             if (section.trackable()) trackable.add(section.sectionId());
         }
 
         Set<BlockSectionId> next = new HashSet<>(previous);
         if (!snapshot.onRoute()) {
-            byVehicle.remove(vehicleKey);
+            // Only authoritative geometry can prove that the consist has left a section.
+            // Preserve prior occupancy for sections whose graph is currently missing/stale.
+            next.removeAll(trackable);
+            if (next.isEmpty()) byVehicle.remove(vehicleKey);
+            else byVehicle.put(vehicleKey, next);
         } else {
             List<Vec3> points = snapshot.footprintPoints().isEmpty()
                     ? List.of(new Vec3(snapshot.headX(), snapshot.headY(), snapshot.headZ()))
