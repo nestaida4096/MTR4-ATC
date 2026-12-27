@@ -176,16 +176,11 @@ public final class AtcClientNetworking {
         }
         int graphSectionCount = bounded(buf.readVarInt(), 0, 512);
         List<GraphSection> graphSections = new ArrayList<>();
-        int remainingEdges = 8192;
         for (int i = 0; i < graphSectionCount; i++) {
             String id = buf.readString(128), label = buf.readString(48);
             boolean enabled = buf.readBoolean();
             int totalEdgeCount = bounded(buf.readVarInt(), 0, 8192);
-            int count = bounded(buf.readVarInt(), 0, Math.min(remainingEdges, totalEdgeCount));
-            List<String> edgeIds = new ArrayList<>();
-            for (int j = 0; j < count; j++) edgeIds.add(buf.readString(256));
-            remainingEdges -= count;
-            graphSections.add(new GraphSection(id, label, enabled, totalEdgeCount, List.copyOf(edgeIds)));
+            graphSections.add(new GraphSection(id, label, enabled, totalEdgeCount));
         }
         return new Snapshot(status, sections, transponders, routes, graphAvailable, graphRevision,
                 graphTruncated, graphStatus, graphEdges, graphSections);
@@ -205,7 +200,7 @@ public final class AtcClientNetworking {
     public record GraphEdge(String id, List<MapPoint> points, String sectionId,
                             double firstX, double firstZ, int firstDegree,
                             double secondX, double secondZ, int secondDegree) {}
-    public record GraphSection(String id, String label, boolean enabled, int totalEdgeCount, List<String> edgeIds) {}
+    public record GraphSection(String id, String label, boolean enabled, int totalEdgeCount) {}
     public record Snapshot(String status, List<Marker> sections, List<Transponder> transponders, List<Route> routes,
                            boolean graphAvailable, long graphRevision, boolean graphTruncated,
                            String graphStatus, List<GraphEdge> graphEdges, List<GraphSection> graphSections) {
