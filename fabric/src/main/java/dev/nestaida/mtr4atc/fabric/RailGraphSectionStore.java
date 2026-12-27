@@ -172,6 +172,12 @@ public final class RailGraphSectionStore {
 
     public static synchronized void replaceSections(String dimension, Set<String> removeIds,
                                                        List<RailGraphSectionPlan> additions) throws IOException {
+        replaceSections(dimension, removeIds, additions, true);
+    }
+
+    public static synchronized void replaceSections(String dimension, Set<String> removeIds,
+                                                       List<RailGraphSectionPlan> additions,
+                                                       boolean enabled) throws IOException {
         List<Section> sections = new ArrayList<>(load());
         for (String id : removeIds) {
             if (find(sections, dimension, id) == null) throw new IOException("A source section no longer exists: " + id);
@@ -193,7 +199,7 @@ public final class RailGraphSectionStore {
             added.edges = selected.stream().sorted().toList();
             added.entryAnchors = rekeyAnchors(plan, added.sectionId);
             added.label = "閉塞 " + (sections.size() + 1);
-            added.enabled = true;
+            added.enabled = enabled;
             sections.add(added);
         }
         if (sections.size() > MAX_SECTIONS) throw new IOException("Graph section limit reached");
