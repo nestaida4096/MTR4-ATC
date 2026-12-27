@@ -60,7 +60,10 @@ public final class TransponderCrossingTracker {
 
             boolean wasInside = inside.contains(transponderId);
             boolean intersects = volume.intersects(previous, current);
-            if (!wasInside && intersects) {
+            double directionX = current.x() - previous.x();
+            double directionY = current.y() - previous.y();
+            double directionZ = current.z() - previous.z();
+            if (!wasInside && intersects && volume.acceptsDirection(directionX, directionY, directionZ)) {
                 events.add(new TransponderCrossing(
                         snapshot.dimension(), snapshot.consistId(), transponderId, volume.output(),
                         current.x() - previous.x(), current.y() - previous.y(), current.z() - previous.z()
