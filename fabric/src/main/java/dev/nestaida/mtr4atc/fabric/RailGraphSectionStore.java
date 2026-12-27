@@ -204,8 +204,12 @@ public final class RailGraphSectionStore {
         sections.removeIf(section -> section.dimension.equals(dimension) && removeIds.contains(section.sectionId));
         for (RailGraphSectionPlan plan : additions) {
             if (!dimension.equals(plan.dimension())) throw new IOException("Section dimension mismatch");
+            if (plan.edges().isEmpty() || plan.edges().size() > MAX_EDGES_PER_SECTION)
+                throw new IOException("Replacement graph section edge count is outside allowed limits");
             Set<String> selected = new HashSet<>();
             plan.edges().forEach(edge -> selected.add(edge.value()));
+            if (selected.size() != plan.edges().size())
+                throw new IOException("Replacement graph section contains duplicate rails");
             for (Section existing : sections) {
                 if (!existing.dimension.equals(dimension) || !existing.enabled) continue;
                 if (existing.edges.stream().anyMatch(selected::contains))
