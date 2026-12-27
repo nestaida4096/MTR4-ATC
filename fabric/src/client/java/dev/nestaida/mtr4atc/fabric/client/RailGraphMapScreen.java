@@ -174,7 +174,8 @@ public final class RailGraphMapScreen extends UiEngineScreen {
             double x = screenX(transponder.pos().getX() + 0.5), y = screenY(transponder.pos().getZ() + 0.5);
             if (x >= 8 && x < width - 8 && y >= 34 && y < height - 34) {
                 int px = (int) x, py = (int) y;
-                int markerColor = previewTransponderId.equals(transponder.id()) ? 0xFFB48AE0 : 0xFFFFE66D;
+                int markerColor = transponder.preview() ? 0xFF64D8FF
+                        : previewTransponderId.equals(transponder.id()) ? 0xFFB48AE0 : 0xFFFFE66D;
                 context.fill(px - 4, py - 1, px + 5, py + 2, markerColor);
                 context.fill(px - 1, py - 4, px + 2, py + 5, markerColor);
                 if (transponder.directional()) {
@@ -251,7 +252,9 @@ public final class RailGraphMapScreen extends UiEngineScreen {
             if (x >= 430 && x <= 500) {
                 if (selected.isEmpty()) status = "確認するレールを選択してください。";
                 else {
-                    AtcClientNetworking.previewGraphSection(snapshot.graphRevision(), List.copyOf(selected));
+                    double radius = Math.max(width, height) / Math.max(0.25, scale) * 0.75;
+                    AtcClientNetworking.previewGraphSection(snapshot.graphRevision(), List.copyOf(selected),
+                            centerX, centerZ, Math.max(64, Math.min(4096, radius)));
                     status = "接続性・境界地上子・方向をサーバーで確認しています...";
                 }
                 return true;
