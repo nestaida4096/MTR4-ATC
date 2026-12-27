@@ -129,6 +129,8 @@ public final class RailGraphMapScreen extends UiEngineScreen {
         super.render(context, mouseX, mouseY, delta);
         context.fill(0, 0, width, height, 0xFF101820);
         context.fill(8, 34, width - 8, height - 34, 0xFF17232D);
+        context.drawText(textRenderer, "赤=分岐 / 黄=終端・未接続端点候補 / 緑=有効閉塞 / 橙=選択 / 紫=進路 / 桃=競合",
+                12, 32, 0xFFE6EDF3, true);
         if (snapshot.graphAvailable()) {
             for (AtcClientNetworking.GraphEdge edge : snapshot.graphEdges()) {
                 int color = selected.contains(edge.id()) ? 0xFFFFB347
