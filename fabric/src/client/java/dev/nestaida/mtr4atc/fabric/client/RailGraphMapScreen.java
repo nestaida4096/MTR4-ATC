@@ -64,9 +64,10 @@ public final class RailGraphMapScreen extends UiEngineScreen {
             boolean hadGraph = snapshot.graphAvailable();
             snapshot = value;
             if (!sourceSelectionInitialized && sourceSectionId != null) {
-                value.graphSections().stream().filter(section -> section.id().equals(sourceSectionId)).findFirst()
-                        .ifPresent(section -> { if (!splitMode) selected.addAll(section.edgeIds()); });
                 sourceSelectionInitialized = true;
+                status = splitMode
+                        ? "分割するレールを地図上で選択してください。選択は元の閉塞内に限られます。"
+                        : "編集後の閉塞に含めるレールを地図上で選択してください。";
             }
             if (!fitted && value.graphAvailable() && !value.graphEdges().isEmpty()) {
                 fitGraph();
@@ -246,14 +247,6 @@ public final class RailGraphMapScreen extends UiEngineScreen {
                 if (distance < nearestDistance) { nearestDistance = distance; nearest = edge; }
             }
             if (nearest != null) {
-                if (splitMode && sourceSectionId != null) {
-                    AtcClientNetworking.GraphSection source = snapshot.graphSections().stream()
-                            .filter(section -> section.id().equals(sourceSectionId)).findFirst().orElse(null);
-                    if (source == null || !source.edgeIds().contains(nearest.id())) {
-                        status = "分割対象閉塞に含まれるレールだけ選択できます。";
-                        return true;
-                    }
-                }
                 if (selected.contains(nearest.id())) selected.remove(nearest.id());
                 else if (selected.size() >= 8192) {
                     status = "1つの閉塞に選択できるレールは最大8192本です。";
