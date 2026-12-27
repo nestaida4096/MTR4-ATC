@@ -585,6 +585,8 @@ public final class AtcConfigurationNetworking {
                                      double pageCenterX, double pageCenterZ, double pageRadius,
                                      boolean overview, List<RailGraphSectionPlan> previewPlans) {
         String dimension = player.getServerWorld().getRegistryKey().getValue().toString();
+        if (VehicleSnapshotBridge.isTelemetryDegraded(dimension))
+            status += " | FAIL-CLOSED: vehicle telemetry was lost or became stale; restart required after resolving the cause.";
         Map<String, BlockPos> sectionPositions = new java.util.LinkedHashMap<>();
         Map<String, Vec3> graphSectionPositions =
                 dev.nestaida.mtr4atc.fabric.tsc.RailGraphSectionRuntime.graphSectionPositions(dimension);
