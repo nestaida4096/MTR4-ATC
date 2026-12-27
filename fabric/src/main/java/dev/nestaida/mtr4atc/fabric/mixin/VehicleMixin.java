@@ -22,6 +22,25 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class VehicleMixin {
     @Shadow(remap = false) @Final private boolean isClientside;
 
+    @Inject(method = "simulateMoving", at = @At("TAIL"), remap = false)
+    private void mtr4atc$publishAtcSpeedTarget(long millisElapsed,
+            ObjectArrayList<Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>>> vehiclePositions,
+            int currentIndex, CallbackInfo ci) {
+        if (isClientside) return;
+        Vehicle vehicle = (Vehicle) (Object) this;
+        Double limit = VehicleScriptRuntime.speedLimitMetersPerMillisecond(vehicle);
+        if (limit == null) return;
+
+        // Publish the cap before Vehicle.simulate calls writeVehiclePositions/checkForUpdate,
+        // ensuring that the capped target is included in this tick's client synchronization.
+        VehicleExtraDataInvoker extraData = (VehicleExtraDataInvoker) vehicle.vehicleExtraData;
+        double mtrTarget = vehicle.vehicleExtraData.getSpeedTarget();
+        double cappedTarget = AtcSpeedLimit.clampSpeedTarget(mtrTarget, limit);
+        if (Double.compare(cappedTarget, mtrTarget) != 0) {
+            extraData.mtr4atc$setSpeedTarget(cappedTarget);
+        }
+    }
+
     @Inject(method = "simulate", at = @At("TAIL"), remap = false)
     private void mtr4atc$applyAtcLimitAndCapture(long millisElapsed,
             ObjectArrayList<Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>>> vehiclePositions,
@@ -31,16 +50,6 @@ public abstract class VehicleMixin {
             VehicleSchemaAccessor access = (VehicleSchemaAccessor) vehicle;
             Double limit = VehicleScriptRuntime.speedLimitMetersPerMillisecond(vehicle);
             if (limit != null) {
-                // Publish the ATC cap through MTR's per-vehicle speed target. This is the
-                // value used by client-side prediction; changing shared rail PathData would
-                // incorrectly constrain every train using that rail.
-                VehicleExtraDataInvoker extraData = (VehicleExtraDataInvoker) vehicle.vehicleExtraData;
-                double mtrTarget = vehicle.vehicleExtraData.getSpeedTarget();
-                double cappedTarget = AtcSpeedLimit.clampSpeedTarget(mtrTarget, limit);
-                if (Double.compare(cappedTarget, mtrTarget) != 0) {
-                    extraData.mtr4atc$setSpeedTarget(cappedTarget);
-                }
-
                 AtcSpeedLimit.Result clamped = AtcSpeedLimit.clamp(
                         access.mtr4atc$getSpeed(), access.mtr4atc$getRailProgress(), millisElapsed, limit);
                 if (clamped.speedMetersPerMillisecond() != access.mtr4atc$getSpeed()) {
