@@ -51,7 +51,7 @@ public final class TransponderBlockEntity extends BlockEntity {
                 || x < pos.getX() || x > pos.getX() + 1
                 || y < pos.getY() + 1 || y > pos.getY() + 2
                 || z < pos.getZ() || z > pos.getZ() + 1) {
-            throw new IllegalArgumentException("Anchor must be on the rail block directly above the terminal");
+            throw new IllegalArgumentException("Anchor must be within the rail-height cell directly above the terminal");
         }
         anchorX = x; anchorY = y; anchorZ = z;
         refresh();

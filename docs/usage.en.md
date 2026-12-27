@@ -164,6 +164,6 @@ Remaining work:
 The active runtime is centered on manually placed terminals and uses MTR/TSC as the authority for vehicle/path observations. CI does not launch Minecraft.
 
 
-### Select a point anywhere on the rail segment
+### Select between rail nodes
 
-Right-click the rail block directly above the terminal with the brush. The screen shows the clicked coordinates, which are stored as the transponder's detection center. You can select a point between rail nodes within that rail block, not only a node position. The server responds with an explicit save-success or save-failure message. Reopening the screen reloads the mode and settings stored by the server.
+The picker searches MTR's continuous `Rail`/`RailMath` curves against the player's look ray, so you do not need to aim at a node block. Place the terminal directly below the desired point on the curve, then aim at that rail point with the brush and right-click. The screen displays the selected coordinates. The server returns an explicit save result, and reopening the screen reloads the stored mode and settings.
