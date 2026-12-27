@@ -86,6 +86,29 @@ public final class VehicleSnapshotBridge {
         }
     }
 
+    /**
+     * Refresh the diagnostic vehicle index from TSC's authoritative active-vehicle
+     * collections. This deliberately does not depend on Vehicle.simulate mixin callbacks.
+     * Must run on the owning Simulator thread.
+     */
+    public static void captureActiveVehicles(Simulator simulator) {
+        if (simulator == null) return;
+        simulator.sidings.forEach(siding -> siding.iterateVehicles(vehicle -> {
+            if (!vehicle.getIsOnRoute()) {
+                VehicleCommandDispatcher.unregister(simulator.dimension, vehicle.getId());
+                return;
+            }
+            var head = vehicle.getHeadPosition();
+            if (head == null) return;
+            List<String> cars = new ArrayList<>();
+            vehicle.vehicleExtraData.immutableVehicleCars.forEach(car -> cars.add(car.getVehicleId()));
+            VehicleSnapshot snapshot = new VehicleSnapshot(
+                    simulator.dimension, vehicle.getId(), true, vehicle.getReversed(), vehicle.isMoving(),
+                    head.x(), head.y(), head.z(), cars, System.nanoTime(), List.of(), Double.NaN);
+            VehicleCommandDispatcher.register(vehicle, simulator, snapshot);
+        }));
+    }
+
     /** Must be called on the logical server thread. */
     public static int drainOnServerThread() {
         long now = System.nanoTime();
