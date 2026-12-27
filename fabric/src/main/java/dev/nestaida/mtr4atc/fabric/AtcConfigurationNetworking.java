@@ -54,7 +54,7 @@ public final class AtcConfigurationNetworking {
                         || !Double.isFinite(pageRadius) || pageRadius < 64 || pageRadius > 4096)
                     throw new IllegalArgumentException("Invalid graph page bounds");
             }
-            if (action == 5) {
+            if (action == 5 || action == 8) {
                 graphRevision = buf.readLong();
                 int edgeCount = bounded(buf.readVarInt(), 1, 8192, "graph edge count");
                 for (int i = 0; i < edgeCount; i++) conflicts.add(buf.readString(256));
@@ -132,6 +132,13 @@ public final class AtcConfigurationNetworking {
             if (action == 5) {
                 saveGraphSection(dimension, graphRevision, conflicts);
                 sendSnapshot(player, "Rail graph section saved; virtual entry anchors prepared.");
+                return;
+            }
+            if (action == 8) {
+                RailGraphSectionPlan preview = plan(currentGraph(dimension, graphRevision), conflicts);
+                sendSnapshot(player, "Preview: " + preview.edges().size() + " rails, "
+                        + preview.entryAnchors().size() + " directional virtual entries. "
+                        + String.join("; ", preview.warnings()));
                 return;
             }
             if (action == 7) {
