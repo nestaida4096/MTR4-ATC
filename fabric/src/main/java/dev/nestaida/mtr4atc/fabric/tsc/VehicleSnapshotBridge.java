@@ -11,6 +11,7 @@ import org.mtr.core.simulation.Simulator;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 
 /** Fabric/TSC adapter. World access and crossing evaluation stay on the logical server thread. */
@@ -23,6 +24,7 @@ public final class VehicleSnapshotBridge {
     private static final Map<String, GroundState> GROUND = new HashMap<>();
     private static final VehicleSnapshotEventGate SERVER_EVENT_GATE = new VehicleSnapshotEventGate(STALE_AFTER_NANOS);
     private static final List<RouteConfigStore.RouteConfig> PENDING_ROUTES = new ArrayList<>();
+    private static final Set<String> DEGRADED_DIMENSIONS = ConcurrentHashMap.newKeySet();
     private static final LongAdder droppedServerEvents = new LongAdder(), detectedCrossings = new LongAdder();
 
     private VehicleSnapshotBridge() {}
@@ -52,7 +54,10 @@ public final class VehicleSnapshotBridge {
                 head == null ? 0 : head.y(), head == null ? 0 : head.z(),
                 cars, System.nanoTime(), footprint);
         HANDOFF.offer(snapshot);
-        if (!SERVER_EVENTS.offer(snapshot)) droppedServerEvents.increment();
+        if (!SERVER_EVENTS.offer(snapshot)) {
+            droppedServerEvents.increment();
+            degradeTelemetry(simulator.dimension, "server vehicle event queue overflow");
+        }
     }
 
     public static int drainOnServerThread() {
@@ -65,6 +70,8 @@ public final class VehicleSnapshotBridge {
             String dimension = snapshot.dimension();
             if (!SERVER_EVENT_GATE.accept(snapshot, now)) {
                 // A stale or out-of-order event must never clear occupancy or release a reservation.
+                if (now - snapshot.capturedAtNanos() > STALE_AFTER_NANOS)
+                    degradeTelemetry(snapshot.dimension(), "stale vehicle telemetry");
                 continue;
             }
             List<TransponderVolume> transponders = new ArrayList<>(TransponderRegistry.volumes(dimension));
@@ -84,6 +91,11 @@ public final class VehicleSnapshotBridge {
             RailGraphSnapshot graph = TscRailGraphBridge.snapshot(dimension).orElse(null);
             transponders.addAll(RailGraphSectionRuntime.update(snapshot, graph, ground.interlocking,
                     ground.routes, ground.graphOccupancy));
+            RailGraphSectionRuntime.availableSectionIds(dimension).forEach(id -> {
+                BlockSectionId sectionId = new BlockSectionId(id);
+                ground.interlocking.register(sectionId);
+                ground.knownSections.add(sectionId);
+            });
 
             Set<BlockSectionId> occupied = new HashSet<>(ground.blockOccupancy.occupiedSectionsFor(snapshot));
             occupied.addAll(ground.graphOccupancy.occupiedSectionsFor(snapshot));
@@ -98,6 +110,11 @@ public final class VehicleSnapshotBridge {
             }
         }
         CROSSINGS.expireStale(now, STALE_AFTER_NANOS);
+        for (Map.Entry<String, GroundState> entry : GROUND.entrySet()) {
+            if (!DEGRADED_DIMENSIONS.contains(entry.getKey())) continue;
+            for (BlockSectionId section : entry.getValue().knownSections)
+                entry.getValue().interlocking.setAvailable(section, false);
+        }
         return drained;
     }
 
@@ -154,8 +171,18 @@ public final class VehicleSnapshotBridge {
         return ground != null && ground.routes.isActive(routeId);
     }
 
+    public static boolean isTelemetryDegraded(String dimension) {
+        return DEGRADED_DIMENSIONS.contains(dimension);
+    }
+
+    private static void degradeTelemetry(String dimension, String reason) {
+        if (DEGRADED_DIMENSIONS.add(dimension))
+            Mtr4AtcFabric.LOGGER.error("ATC fail-closed in {}: {}; restart is required after resolving the telemetry problem",
+                    dimension, reason);
+    }
+
     public static boolean isGraphSectionBusy(String dimension, String sectionId) {
-        if (!SERVER_EVENTS.isEmpty() || HANDOFF.pendingCount() > 0) return true;
+        if (DEGRADED_DIMENSIONS.contains(dimension) || !SERVER_EVENTS.isEmpty() || HANDOFF.pendingCount() > 0) return true;
         GroundState ground = GROUND.get(dimension);
         if (ground == null) return false;
         try {
@@ -175,6 +202,8 @@ public final class VehicleSnapshotBridge {
     public static void configureRoute(String dimension, String transponderId, String routeId,
             Set<BlockSectionId> routeSections, Set<String> conflicts, BlockSectionId protectedSection,
             BlockSectionId nextSection, SignalOutputTable outputs) {
+        if (DEGRADED_DIMENSIONS.contains(dimension))
+            throw new IllegalArgumentException("ATC is fail-closed because vehicle telemetry was lost or became stale; restart the server after resolving the telemetry issue.");
         GroundState ground = GROUND.computeIfAbsent(dimension, ignored -> new GroundState());
         Set<BlockSectionId> loaded = new HashSet<>();
         for (SectionVolume volume : TrackSectionRegistry.volumes(dimension)) {
@@ -212,6 +241,7 @@ public final class VehicleSnapshotBridge {
         TransponderRegistry.clear();
         TrackSectionRegistry.clear();
         GROUND.clear();
+        DEGRADED_DIMENSIONS.clear();
         SERVER_EVENT_GATE.clear();
         PENDING_ROUTES.clear();
         RailGraphSectionRuntime.clear();
