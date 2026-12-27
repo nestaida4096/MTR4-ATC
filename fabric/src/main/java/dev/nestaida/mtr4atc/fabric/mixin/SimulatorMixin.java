@@ -3,7 +3,6 @@ package dev.nestaida.mtr4atc.fabric.mixin;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.nestaida.mtr4atc.fabric.tsc.SimulatorContext;
-import dev.nestaida.mtr4atc.fabric.tsc.TscRailGraphBridge;
 import org.mtr.core.simulation.Simulator;
 import org.spongepowered.asm.mixin.Mixin;
 
@@ -16,11 +15,7 @@ public abstract class SimulatorMixin {
         try {
             original.call();
         } finally {
-            try {
-                TscRailGraphBridge.capture(simulator);
-            } finally {
-                SimulatorContext.exit(previous);
-            }
+            SimulatorContext.exit(previous);
         }
     }
 }
