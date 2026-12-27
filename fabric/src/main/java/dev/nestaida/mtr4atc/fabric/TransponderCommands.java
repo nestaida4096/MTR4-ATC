@@ -28,6 +28,11 @@ public final class TransponderCommands {
                     () -> Text.literal("MTR4-ATC server-side vehicle profiles reloaded"), false);
             return 1;
         }));
+        root.then(CommandManager.literal("vehicles")
+                .executes(context -> listNearbyVehicles(context.getSource(), 128))
+                .then(CommandManager.argument("radius", IntegerArgumentType.integer(1, 512))
+                        .executes(context -> listNearbyVehicles(context.getSource(),
+                                IntegerArgumentType.getInteger(context, "radius")))));
         root.then(CommandManager.literal("terminal")
                 .then(CommandManager.argument("x", IntegerArgumentType.integer())
                 .then(CommandManager.argument("y", IntegerArgumentType.integer())
@@ -63,6 +68,38 @@ public final class TransponderCommands {
                             return removed ? 1 : 0;
                         })))));
         dispatcher.register(root);
+    }
+
+    private static int listNearbyVehicles(ServerCommandSource source, int radius) {
+        var origin = source.getPosition();
+        var nearby = dev.nestaida.mtr4atc.fabric.tsc.VehicleCommandDispatcher.nearbyVehicles(
+                source.getWorld().getRegistryKey().getValue().toString(),
+                origin.x, origin.y, origin.z, radius);
+        source.sendFeedback(() -> Text.literal(
+                "Nearby MTR vehicles: " + nearby.size() + " (radius=" + radius + " blocks)"), false);
+        if (nearby.isEmpty()) {
+            source.sendFeedback(() -> Text.literal(
+                    "No recently tracked on-route vehicles found. Vehicle telemetry refreshes during TSC simulation."), false);
+            return 1;
+        }
+        for (var entry : nearby) {
+            var snapshot = entry.snapshot();
+            double distance = Math.sqrt(entry.distanceSquared());
+            source.sendFeedback(() -> Text.literal(String.format(
+                    java.util.Locale.ROOT,
+                    "Consist ID=%d distance=%.1fm head=(%.1f, %.1f, %.1f) reversed=%s moving=%s cars=%d",
+                    snapshot.consistId(), distance, snapshot.headX(), snapshot.headY(), snapshot.headZ(),
+                    snapshot.reversed(), snapshot.moving(), snapshot.carVehicleIds().size())), false);
+            for (int i = 0; i < snapshot.carVehicleIds().size(); i++) {
+                String vehicleId = snapshot.carVehicleIds().get(i);
+                boolean matched = VehicleScriptRuntime.hasProfile(vehicleId);
+                int carNumber = i + 1;
+                source.sendFeedback(() -> Text.literal(String.format(
+                        java.util.Locale.ROOT, "  Car %d: resource-pack vehicle ID=%s profile=%s",
+                        carNumber, vehicleId, matched ? "MATCHED" : "NOT_FOUND")), false);
+            }
+        }
+        return nearby.size();
     }
 
     private static int configureTerminal(ServerCommandSource source, BlockPos pos,
