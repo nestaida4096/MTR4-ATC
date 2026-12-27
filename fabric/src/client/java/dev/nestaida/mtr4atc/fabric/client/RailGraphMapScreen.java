@@ -15,6 +15,9 @@ public final class RailGraphMapScreen extends UiEngineScreen {
     private final Set<String> selected = new LinkedHashSet<>();
     private final String sourceSectionId;
     private final boolean splitMode;
+    private final Set<String> previewSectionIds;
+    private final String previewTransponderId;
+    private final String previewLabel;
     private boolean sourceSelectionInitialized;
     private double scale = 5;
     private double centerX, centerZ;
@@ -24,12 +27,24 @@ public final class RailGraphMapScreen extends UiEngineScreen {
     private long lastPageRequestNanos;
     private String status = "レールをクリックして選択。右ドラッグで移動、ホイールで拡大縮小。";
 
-    public RailGraphMapScreen() { this(null, false); }
+    public RailGraphMapScreen() { this(null, false, Set.of(), "", ""); }
 
     public RailGraphMapScreen(String sourceSectionId, boolean splitMode) {
+        this(sourceSectionId, splitMode, Set.of(), "", "");
+    }
+
+    public RailGraphMapScreen(Set<String> routeSections, String transponderId, String previewLabel) {
+        this(null, false, routeSections, transponderId, previewLabel);
+    }
+
+    private RailGraphMapScreen(String sourceSectionId, boolean splitMode, Set<String> routeSections,
+                               String transponderId, String previewLabel) {
         super(Text.literal("MTR4-ATC Rail Graph"));
         this.sourceSectionId = sourceSectionId;
         this.splitMode = splitMode;
+        this.previewSectionIds = Set.copyOf(routeSections);
+        this.previewTransponderId = transponderId == null ? "" : transponderId;
+        this.previewLabel = previewLabel == null ? "" : previewLabel;
     }
 
     @Override protected UiNode createUi() {
@@ -100,6 +115,7 @@ public final class RailGraphMapScreen extends UiEngineScreen {
         if (snapshot.graphAvailable()) {
             for (AtcClientNetworking.GraphEdge edge : snapshot.graphEdges()) {
                 int color = selected.contains(edge.id()) ? 0xFFFFB347
+                        : previewSectionIds.contains(edge.sectionId()) ? 0xFFB48AE0
                         : !edge.sectionId().isEmpty() ? 0xFF69B77B : 0xFF6F9DB5;
                 for (int point = 1; point < edge.points().size(); point++) {
                     AtcClientNetworking.MapPoint a = edge.points().get(point - 1);
@@ -131,17 +147,19 @@ public final class RailGraphMapScreen extends UiEngineScreen {
             double x = screenX(transponder.pos().getX() + 0.5), y = screenY(transponder.pos().getZ() + 0.5);
             if (x >= 8 && x < width - 8 && y >= 34 && y < height - 34) {
                 int px = (int) x, py = (int) y;
-                context.fill(px - 4, py - 1, px + 5, py + 2, 0xFFFFE66D);
-                context.fill(px - 1, py - 4, px + 2, py + 5, 0xFFFFE66D);
+                int markerColor = previewTransponderId.equals(transponder.id()) ? 0xFFB48AE0 : 0xFFFFE66D;
+                context.fill(px - 4, py - 1, px + 5, py + 2, markerColor);
+                context.fill(px - 1, py - 4, px + 2, py + 5, markerColor);
                 if (transponder.directional()) {
                     double magnitude = Math.max(1.0E-9, Math.hypot(transponder.directionX(), transponder.directionZ()));
                     double dx = transponder.directionX() / magnitude * Math.min(18, Math.max(7, scale * 3));
                     double dz = transponder.directionZ() / magnitude * Math.min(18, Math.max(7, scale * 3));
-                    drawSegment(context, x, y, x + dx, y + dz, 0xFFFFE66D);
+                    drawSegment(context, x, y, x + dx, y + dz, markerColor);
                 }
             }
         }
-        context.drawText(textRenderer, status, 12, height - 25, 0xFFE6EDF3, true);
+        context.drawText(textRenderer, previewLabel.isBlank() ? status : "プレビュー: " + previewLabel + " / " + status,
+                12, height - 25, 0xFFE6EDF3, true);
         if (!snapshot.graphAvailable()) {
             context.drawText(textRenderer, "TSCレールグラフを取得できません: " + snapshot.graphStatus(),
                     18, height / 2, 0xFFFF7777, true);
