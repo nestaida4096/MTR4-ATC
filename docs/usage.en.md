@@ -31,7 +31,7 @@ You normally do not need to place section markers or transponder blocks manually
 3. Select **Preview** to validate connectivity and inspect generated entry triggers and their directions before applying.
 4. Select **Save new section**. The server generates the internal section ID.
 5. A direction-filtered virtual transponder is generated on each external approach rail at the section boundary. Branches receive separate triggers for each approach rail; reverse-direction crossings are ignored.
-6. Open **Section management** to rename, enable/disable, duplicate, delete, merge, edit or split saved sections. Duplicates start disabled. The server revalidates connectivity and overlap for edits, splits, merges and activation.
+6. Open **Section management** to rename, enable/disable, duplicate, delete, merge, edit or split saved sections. Merge first opens a map preview of the merged rails and generated directional entries; confirm there before applying. Duplicates start disabled. The server revalidates connectivity and overlap for edits, splits, merges and activation.
 7. Open **Route management** to select virtual transponders and sections. The route preview overlays the protected section, look-ahead section and selected entry direction on the map.
 
 Section edit/split/merge/delete is rejected while a section is occupied or reserved, or while a saved route references it. Edit or remove the referencing route first. A section with missing graph edges is unavailable and cannot be reserved.
