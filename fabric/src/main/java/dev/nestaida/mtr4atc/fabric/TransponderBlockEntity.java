@@ -7,6 +7,7 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.NbtElement;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 
@@ -99,7 +100,7 @@ public final class TransponderBlockEntity extends BlockEntity {
         dynamicProfile = null;
         if (nbt.contains("Mode") && "DYNAMIC".equals(nbt.getString("Mode"))) {
             try {
-                NbtList entries = nbt.getList("DistanceBands", NbtCompound.COMPOUND_TYPE);
+                NbtList entries = nbt.getList("DistanceBands", NbtElement.COMPOUND_TYPE);
                 List<DistanceSignalBand> bands = new ArrayList<>();
                 for (int i = 0; i < entries.size(); i++) {
                     NbtCompound entry = entries.getCompound(i);
