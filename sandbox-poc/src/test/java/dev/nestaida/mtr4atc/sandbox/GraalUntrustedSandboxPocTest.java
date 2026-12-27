@@ -20,7 +20,9 @@ class GraalUntrustedSandboxPocTest {
                 "Run explicitly on Oracle GraalVM for JDK 17 with -Pmtr4atcSandboxPoc=true");
     }
 
-    private Context newContext() {
+    private Context newContext() { return newContext("100ms", "8MB"); }
+
+    private Context newContext(String cpuTime, String heapMemory) {
         return Context.newBuilder("js")
                 .sandbox(SandboxPolicy.UNTRUSTED)
                 .allowHostAccess(HostAccess.UNTRUSTED)
@@ -28,8 +30,8 @@ class GraalUntrustedSandboxPocTest {
                 .out(new ByteArrayOutputStream())
                 .err(new ByteArrayOutputStream())
                 .option("engine.MaxIsolateMemory", "64MB")
-                .option("sandbox.MaxHeapMemory", "8MB")
-                .option("sandbox.MaxCPUTime", "100ms")
+                .option("sandbox.MaxHeapMemory", heapMemory)
+                .option("sandbox.MaxCPUTime", cpuTime)
                 .option("sandbox.MaxStatements", "20000")
                 .option("sandbox.MaxStackFrames", "32")
                 .option("sandbox.MaxThreads", "1")
@@ -66,6 +68,23 @@ class GraalUntrustedSandboxPocTest {
             PolyglotException error = assertThrows(PolyglotException.class,
                     () -> context.eval("js", "function recurse(){ return recurse(); } recurse();"));
             assertTrue(error.isResourceExhausted());
+        }
+    }
+
+    @Test void allocationPressureIsBoundedByGuestHeapLimit() {
+        try (Context context = newContext("2s", "2MB")) {
+            PolyglotException error = assertThrows(PolyglotException.class,
+                    () -> context.eval("js", "let a = []; for (let i = 0; i < 100000; i++) a.push(new Array(100).fill('allocation-pressure'));"));
+            assertTrue(error.isResourceExhausted());
+        }
+    }
+
+    @Test void aFreshContextWorksAfterAQuotaCancellation() {
+        try (Context limited = newContext()) {
+            assertThrows(PolyglotException.class, () -> limited.eval("js", "while (true) {}"));
+        }
+        try (Context fresh = newContext()) {
+            assertEquals(7, fresh.eval("js", "3 + 4").asInt());
         }
     }
 

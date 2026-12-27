@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Bounded server-side resource-pack script upload, approval, validation, and cache. */
 public final class ScriptPackTransferNetworking {
@@ -22,6 +23,9 @@ public final class ScriptPackTransferNetworking {
     private static final int MAX_SCRIPT_BYTES = 32 * 1024;
     private static final int MAX_SCRIPTS = 128;
     private static final long COOLDOWN_NANOS = 30_000_000_000L;
+    private static final int MAX_TRACKED_UPLOADERS = 4096;
+    private static final int MAX_PENDING_UPLOADS = 64;
+    private static final AtomicInteger PENDING_UPLOADS = new AtomicInteger();
     private static final ScriptPackSecurity.Cache CACHE = new ScriptPackSecurity.Cache(8 * 1024 * 1024);
     private static final ScriptPackApprovalStore STORE = new ScriptPackApprovalStore();
     private static final Map<UUID, Long> LAST_UPLOAD = new HashMap<>();
@@ -31,6 +35,11 @@ public final class ScriptPackTransferNetworking {
     public static void register() {
         ServerPlayNetworking.registerGlobalReceiver(UPLOAD, (server, player, handler, buf, responseSender) -> {
             if (buf.readableBytes() > MAX_PACKET_BYTES) return;
+            if (!reserveUpload(player.getUuid(), System.nanoTime())) return;
+            if (PENDING_UPLOADS.incrementAndGet() > MAX_PENDING_UPLOADS) {
+                PENDING_UPLOADS.decrementAndGet();
+                return;
+            }
             final Upload upload;
             try {
                 String packId = buf.readString(128);
@@ -49,21 +58,22 @@ public final class ScriptPackTransferNetworking {
                 if (manifest == null || !packId.equals(manifest.packId())) return;
                 upload = new Upload(manifest, payloads);
             } catch (RuntimeException malformed) {
+                PENDING_UPLOADS.decrementAndGet();
                 Mtr4AtcFabric.LOGGER.warn("Rejected malformed script-pack upload from {}: {}", player.getGameProfile().getName(), malformed.getMessage());
                 return;
             }
-            server.execute(() -> accept(player, upload));
+            try {
+                server.execute(() -> {
+                    try { accept(player, upload); }
+                    finally { PENDING_UPLOADS.decrementAndGet(); }
+                });
+            } catch (RuntimeException rejected) {
+                PENDING_UPLOADS.decrementAndGet();
+            }
         });
     }
 
     private static void accept(ServerPlayerEntity player, Upload upload) {
-        long now = System.nanoTime();
-        synchronized (ScriptPackTransferNetworking.class) {
-            LAST_UPLOAD.entrySet().removeIf(entry -> now - entry.getValue() > 300_000_000_000L);
-            Long previous = LAST_UPLOAD.get(player.getUuid());
-            if (previous != null && now - previous < COOLDOWN_NANOS) return;
-            LAST_UPLOAD.put(player.getUuid(), now);
-        }
         try {
             ScriptPackSecurity.VerifiedPack verified = ScriptPackSecurity.verify(upload.manifest(), upload.payloads(), approvals, ScriptPackSecurity.Limits.defaults());
             if (!CACHE.put(verified)) throw new IllegalArgumentException("Server script cache capacity exceeded");
@@ -73,6 +83,20 @@ public final class ScriptPackTransferNetworking {
             Mtr4AtcFabric.LOGGER.warn("Rejected script pack upload: packId={} manifestSha256={} reason={}",
                     upload.manifest().packId(), upload.manifest().manifestSha256(), rejected.getMessage());
         }
+    }
+
+    private static synchronized boolean reserveUpload(UUID playerId, long now) {
+        LAST_UPLOAD.entrySet().removeIf(entry -> now - entry.getValue() > 300_000_000_000L);
+        Long previous = LAST_UPLOAD.get(playerId);
+        if (previous != null && now - previous < COOLDOWN_NANOS) return false;
+        if (previous == null && LAST_UPLOAD.size() >= MAX_TRACKED_UPLOADERS) return false;
+        LAST_UPLOAD.put(playerId, now);
+        return true;
+    }
+
+    public static synchronized ScriptPackSecurity.VerifiedPack cachedPack(String packId, String manifestSha256) {
+        ScriptPackSecurity.VerifiedPack pack = CACHE.get(manifestSha256);
+        return pack != null && pack.packId().equals(packId) ? pack : null;
     }
 
     public static synchronized void reloadApprovals() {
