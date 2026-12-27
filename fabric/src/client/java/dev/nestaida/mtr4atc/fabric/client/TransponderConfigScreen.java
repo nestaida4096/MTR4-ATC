@@ -1,6 +1,5 @@
 package dev.nestaida.mtr4atc.fabric.client;
 
-import dev.nestaida.mtr4atc.fabric.Mtr4AtcFabric;
 import dev.nestaida.mtr4atc.fabric.TransponderConfigurationNetworking;
 import dev.nestaida.mtr4atc.fabric.TransponderBlockEntity;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -8,8 +7,6 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.network.PacketByteBuf;
-import net.minecraft.network.PacketByteBuf;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
