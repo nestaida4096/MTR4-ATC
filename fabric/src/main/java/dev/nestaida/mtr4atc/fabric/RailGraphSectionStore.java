@@ -44,15 +44,23 @@ public final class RailGraphSectionStore {
     }
 
     public static synchronized void save(RailGraphSectionPlan plan) throws IOException {
+        save(plan, null);
+    }
+
+    public static synchronized void save(RailGraphSectionPlan plan, String replaceSectionId) throws IOException {
         if (plan.edges().isEmpty() || plan.edges().size() > MAX_EDGES_PER_SECTION)
             throw new IOException("Graph section edge count is outside allowed limits");
         List<Section> sections = new ArrayList<>(load());
         Set<String> selected = new HashSet<>();
         plan.edges().forEach(edge -> selected.add(edge.value()));
         for (Section existing : sections) {
-            if (!existing.dimension.equals(plan.dimension()) || existing.sectionId.equals(plan.sectionId())) continue;
-            for (String edge : existing.edges) if (selected.contains(edge))
-                throw new IOException("A selected rail already belongs to another ATC section");
+            if (!existing.dimension.equals(plan.dimension())
+                    || existing.sectionId.equals(replaceSectionId)
+                    || existing.sectionId.equals(plan.sectionId())) continue;
+            if (existing.enabled) {
+                for (String edge : existing.edges) if (selected.contains(edge))
+                    throw new IOException("A selected rail already belongs to another enabled ATC section");
+            }
         }
         Section section = new Section();
         section.dimension = plan.dimension();
@@ -62,7 +70,137 @@ public final class RailGraphSectionStore {
         section.entryAnchors = new ArrayList<>();
         plan.entryAnchors().forEach(anchor -> section.entryAnchors.add(new EntryAnchor(
                 anchor.transponderId(), anchor.node().x(), anchor.node().y(), anchor.node().z(), anchor.externalConnections())));
-        sections.add(section);
+        section.enabled = true;
+        section.label = "閉塞 " + (sections.size() + 1);
+        if (replaceSectionId != null) {
+            int index = -1;
+            for (int i = 0; i < sections.size(); i++) {
+                Section existing = sections.get(i);
+                if (existing.dimension.equals(plan.dimension()) && existing.sectionId.equals(replaceSectionId)) {
+                    index = i;
+                    break;
+                }
+            }
+            if (index < 0) throw new IOException("Section to edit no longer exists");
+            Section previous = sections.get(index);
+            section.label = previous.label;
+            section.enabled = previous.enabled;
+            section.sectionId = previous.sectionId;
+            section.entryAnchors = rekeyAnchors(plan, previous.sectionId);
+            sections.set(index, section);
+        } else {
+            if (sections.stream().anyMatch(existing -> existing.dimension.equals(section.dimension)
+                    && existing.sectionId.equals(section.sectionId)))
+                throw new IOException("Generated section ID already exists");
+            sections.add(section);
+        }
+        persist(sections);
+    }
+
+    public static synchronized void setEnabled(String dimension, String sectionId, boolean enabled) throws IOException {
+        List<Section> sections = new ArrayList<>(load());
+        Section target = find(sections, dimension, sectionId);
+        if (target == null) throw new IOException("Section no longer exists");
+        if (enabled) {
+            Set<String> own = new HashSet<>(target.edges);
+            for (Section other : sections) {
+                if (other == target || !other.dimension.equals(dimension) || !other.enabled) continue;
+                if (other.edges.stream().anyMatch(own::contains))
+                    throw new IOException("Cannot enable overlapping section " + other.label);
+            }
+        }
+        target.enabled = enabled;
+        persist(sections);
+    }
+
+    public static synchronized void rename(String dimension, String sectionId, String label) throws IOException {
+        if (label == null || label.isBlank() || label.length() > 48)
+            throw new IOException("Section label must contain 1-48 characters");
+        List<Section> sections = new ArrayList<>(load());
+        Section target = find(sections, dimension, sectionId);
+        if (target == null) throw new IOException("Section no longer exists");
+        target.label = label.trim();
+        persist(sections);
+    }
+
+    public static synchronized void delete(String dimension, String sectionId) throws IOException {
+        List<Section> sections = new ArrayList<>(load());
+        if (!sections.removeIf(section -> section.dimension.equals(dimension) && section.sectionId.equals(sectionId)))
+            throw new IOException("Section no longer exists");
+        persist(sections);
+    }
+
+    public static synchronized void duplicate(String dimension, String sectionId) throws IOException {
+        List<Section> sections = new ArrayList<>(load());
+        Section source = find(sections, dimension, sectionId);
+        if (source == null) throw new IOException("Section no longer exists");
+        if (sections.size() >= MAX_SECTIONS) throw new IOException("Graph section limit reached");
+        Section copy = new Section();
+        copy.dimension = source.dimension;
+        copy.sectionId = "railsec-" + UUID.randomUUID().toString().replace("-", "");
+        copy.graphRevision = source.graphRevision;
+        copy.edges = new ArrayList<>(source.edges);
+        copy.entryAnchors = new ArrayList<>();
+        copy.label = source.label + " コピー";
+        copy.enabled = false;
+        for (EntryAnchor anchor : source.entryAnchors) {
+            String id = "vtx-" + UUID.nameUUIDFromBytes((dimension + "|" + copy.sectionId + "|" +
+                    anchor.x + "," + anchor.y + "," + anchor.z).getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                    .toString().replace("-", "");
+            copy.entryAnchors.add(new EntryAnchor(id, anchor.x, anchor.y, anchor.z, anchor.externalConnections));
+        }
+        sections.add(copy);
+        persist(sections);
+    }
+
+    public static synchronized void replaceSections(String dimension, Set<String> removeIds,
+                                                       List<RailGraphSectionPlan> additions) throws IOException {
+        List<Section> sections = new ArrayList<>(load());
+        for (String id : removeIds) {
+            if (find(sections, dimension, id) == null) throw new IOException("A source section no longer exists: " + id);
+        }
+        sections.removeIf(section -> section.dimension.equals(dimension) && removeIds.contains(section.sectionId));
+        for (RailGraphSectionPlan plan : additions) {
+            if (!dimension.equals(plan.dimension())) throw new IOException("Section dimension mismatch");
+            Set<String> selected = new HashSet<>();
+            plan.edges().forEach(edge -> selected.add(edge.value()));
+            for (Section existing : sections) {
+                if (!existing.dimension.equals(dimension) || !existing.enabled) continue;
+                if (existing.edges.stream().anyMatch(selected::contains))
+                    throw new IOException("New section overlaps enabled section " + existing.label);
+            }
+            Section added = new Section();
+            added.dimension = dimension;
+            added.sectionId = plan.sectionId();
+            added.graphRevision = plan.graphRevision();
+            added.edges = selected.stream().sorted().toList();
+            added.entryAnchors = rekeyAnchors(plan, added.sectionId);
+            added.label = "閉塞 " + (sections.size() + 1);
+            added.enabled = true;
+            sections.add(added);
+        }
+        if (sections.size() > MAX_SECTIONS) throw new IOException("Graph section limit reached");
+        persist(sections);
+    }
+
+    private static List<EntryAnchor> rekeyAnchors(RailGraphSectionPlan plan, String sectionId) {
+        List<EntryAnchor> result = new ArrayList<>();
+        for (var anchor : plan.entryAnchors()) {
+            String id = "vtx-" + UUID.nameUUIDFromBytes((plan.dimension() + "|" + sectionId + "|" +
+                    anchor.node().value()).getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                    .toString().replace("-", "");
+            result.add(new EntryAnchor(id, anchor.node().x(), anchor.node().y(), anchor.node().z(),
+                    anchor.externalConnections()));
+        }
+        return result;
+    }
+
+    private static Section find(List<Section> sections, String dimension, String sectionId) {
+        return sections.stream().filter(section -> section.dimension.equals(dimension)
+                && section.sectionId.equals(sectionId)).findFirst().orElse(null);
+    }
+
+    private static void persist(List<Section> sections) throws IOException {
         if (sections.size() > MAX_SECTIONS) throw new IOException("Graph section limit reached");
         FileData data = new FileData();
         data.apiVersion = 1;
@@ -85,6 +223,8 @@ public final class RailGraphSectionStore {
         public long graphRevision;
         public List<String> edges;
         public List<EntryAnchor> entryAnchors;
+        public String label = "閉塞";
+        public boolean enabled = true;
     }
     public static final class EntryAnchor {
         public String transponderId;
