@@ -3,7 +3,6 @@ package dev.nestaida.mtr4atc.fabric.mixin;
 import dev.nestaida.mtr4atc.common.AtcSpeedLimit;
 import dev.nestaida.mtr4atc.fabric.VehicleScriptRuntime;
 import dev.nestaida.mtr4atc.fabric.mixin.VehicleExtraDataInvoker;
-import dev.nestaida.mtr4atc.fabric.mixin.access.VehicleSchemaAccessor;
 import dev.nestaida.mtr4atc.fabric.tsc.VehicleSnapshotBridge;
 import org.mtr.core.data.Position;
 import org.mtr.core.data.Vehicle;
@@ -38,6 +37,7 @@ public abstract class VehicleMixin {
         double cappedTarget = AtcSpeedLimit.clampSpeedTarget(mtrTarget, limit);
         if (Double.compare(cappedTarget, mtrTarget) != 0) {
             extraData.mtr4atc$setSpeedTarget(cappedTarget);
+            VehicleScriptRuntime.recordClampedTick();
         }
     }
 
