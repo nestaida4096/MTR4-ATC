@@ -1,8 +1,8 @@
 package dev.nestaida.mtr4atc.fabric.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import dev.nestaida.mtr4atc.common.AtcSpeedLimit;
 import dev.nestaida.mtr4atc.fabric.VehicleScriptRuntime;
-import dev.nestaida.mtr4atc.fabric.mixin.VehicleExtraDataInvoker;
 import dev.nestaida.mtr4atc.fabric.tsc.VehicleSnapshotBridge;
 import org.mtr.core.data.Position;
 import org.mtr.core.data.Vehicle;
@@ -20,34 +20,57 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(value = Vehicle.class, remap = false)
 public abstract class VehicleMixin {
     @Shadow(remap = false) @Final private boolean isClientside;
+    @Shadow(remap = false) private double deviationSpeedAdjustment;
 
-    @Inject(method = "simulateMoving", at = @At("TAIL"), remap = false)
-    private void mtr4atc$publishAtcSpeedTarget(long millisElapsed,
-            ObjectArrayList<Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>>> vehiclePositions,
-            int currentIndex, CallbackInfo ci) {
-        if (isClientside) return;
-        Vehicle vehicle = (Vehicle) (Object) this;
-        Double limit = VehicleScriptRuntime.speedLimitMetersPerMillisecond(vehicle);
-        if (limit == null) return;
+    /**
+     * MTR computes a local speedTarget inside simulateMoving and immediately uses that local
+     * value for acceleration/deceleration. Changing VehicleExtraData.speedTarget at TAIL only
+     * changes the value sent to clients; it is too late to constrain server physics.
+     *
+     * Clamp each source of MTR's local target at the invocation site, before the local value
+     * is used by the physics step. Path data itself remains untouched because it is shared.
+     */
+    private double mtr4atc$capLocalSpeedTarget(double original, double adjustment) {
+        if (isClientside || original < 0) return original;
+        Double limit = VehicleScriptRuntime.speedLimitMetersPerMillisecond((Vehicle) (Object) this);
+        if (limit == null) return original;
+        double factor = Double.isFinite(adjustment) && adjustment > 0 ? adjustment : 1;
+        double capped = AtcSpeedLimit.clampSpeedTarget(original, limit / factor);
+        if (Double.compare(capped, original) != 0) VehicleScriptRuntime.recordClampedTick();
+        return capped;
+    }
 
-        // Publish the cap before Vehicle.simulate calls writeVehiclePositions/checkForUpdate,
-        // ensuring that the capped target is included in this tick's client synchronization.
-        VehicleExtraDataInvoker extraData = (VehicleExtraDataInvoker) vehicle.vehicleExtraData;
-        double mtrTarget = vehicle.vehicleExtraData.getSpeedTarget();
-        double cappedTarget = AtcSpeedLimit.clampSpeedTarget(mtrTarget, limit);
-        if (Double.compare(cappedTarget, mtrTarget) != 0) {
-            extraData.mtr4atc$setSpeedTarget(cappedTarget);
-            VehicleScriptRuntime.recordClampedTick();
-        }
+    @ModifyExpressionValue(
+            method = "simulateMoving",
+            at = @At(value = "INVOKE",
+                    target = "Lorg/mtr/core/data/PathData;getSpeedLimitMetersPerMillisecond()D"),
+            remap = false)
+    private double mtr4atc$capPathSpeedTarget(double original) {
+        return mtr4atc$capLocalSpeedTarget(original, deviationSpeedAdjustment);
+    }
+
+    @ModifyExpressionValue(
+            method = "simulateMoving",
+            at = @At(value = "INVOKE",
+                    target = "Lorg/mtr/core/data/Siding;getUpcomingSlowerSpeed(Lorg/mtr/libraries/it/unimi/dsi/fastutil/objects/ObjectArrayList;IDDD)D"),
+            remap = false)
+    private double mtr4atc$capUpcomingSpeedTarget(double original) {
+        return mtr4atc$capLocalSpeedTarget(original, deviationSpeedAdjustment);
+    }
+
+    @ModifyExpressionValue(
+            method = "simulateMoving",
+            at = @At(value = "INVOKE",
+                    target = "Lorg/mtr/core/data/VehicleExtraData;getMaxManualSpeed()D"),
+            remap = false)
+    private double mtr4atc$capManualSpeedTarget(double original) {
+        return mtr4atc$capLocalSpeedTarget(original, 1);
     }
 
     @Inject(method = "simulate", at = @At("TAIL"), remap = false)
     private void mtr4atc$captureAfterSimulation(long millisElapsed,
             ObjectArrayList<Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>>> vehiclePositions,
             Long2LongAVLTreeMap vehicleTimesAlongRoute, CallbackInfo ci) {
-        // Do not hard-clamp the physical speed after simulation. MTR's own speed-control
-        // loop must apply its normal acceleration/deceleration behavior toward the ATC-capped
-        // speedTarget. Rewriting speed and railProgress here caused a one-tick discontinuity.
         VehicleSnapshotBridge.capture((Vehicle) (Object) this, isClientside, vehiclePositions);
     }
 }
