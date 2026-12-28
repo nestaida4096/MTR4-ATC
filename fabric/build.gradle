@@ -169,7 +169,31 @@ tasks.register('inspectTscOccupancyBytecode') {
         }
         if (artifact == null) throw new GradleException('Resolved MTR artifact was not found')
         def javap = new File(System.getProperty('java.home'), 'bin/javap')
-        ['org.mtr.core.data.VehiclePosition', 'org.mtr.core.data.Vehicle'].each { className ->
+        def vehicleBytecode = new ByteArrayOutputStream()
+        project.exec {
+            standardOutput = vehicleBytecode
+            commandLine javap.absolutePath, '-classpath', artifact.file.absolutePath,
+                '-p', '-c', 'org.mtr.core.data.Vehicle'
+        }
+        def vehicleDisassembly = vehicleBytecode.toString('UTF-8')
+        def requiredInvocations = [
+            'org/mtr/core/data/Siding.getUpcomingSlowerSpeed:(Lorg/mtr/libraries/it/unimi/dsi/fastutil/objects/ObjectList;IDDD)D',
+            'org/mtr/core/data/PathData.getSpeedLimitMetersPerMillisecond:()D',
+            'org/mtr/core/data/VehicleExtraData.getMaxManualSpeed:()D'
+        ]
+        requiredInvocations.each { invocation ->
+            if (!vehicleDisassembly.contains(invocation)) {
+                throw new GradleException("MTR Vehicle.simulateMoving no longer contains the expected speed-target invocation: ${invocation}")
+            }
+            println "VERIFIED_MTR_SPEED_TARGET_INVOCATION=${invocation}"
+        }
+        if (!vehicleDisassembly.contains('private void simulateMoving(')) {
+            throw new GradleException('MTR Vehicle.simulateMoving method was not found in the resolved bytecode')
+        }
+        println '===== TSC VEHICLE SIMULATION BYTECODE ====='
+        println vehicleDisassembly
+
+        ['org.mtr.core.data.VehiclePosition', 'org.mtr.core.data.Siding'].each { className ->
             println "===== TSC OCCUPANCY BYTECODE ${className} ====="
             project.exec {
                 commandLine javap.absolutePath, '-classpath', artifact.file.absolutePath,
