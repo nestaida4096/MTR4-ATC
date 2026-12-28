@@ -13,6 +13,7 @@ import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -21,6 +22,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class VehicleMixin {
     @Shadow(remap = false) @Final private boolean isClientside;
     @Shadow(remap = false) private double deviationSpeedAdjustment;
+
+    @Invoker(value = "isCurrentlyManual", remap = false)
+    protected abstract boolean mtr4atc$isCurrentlyManual();
 
     /**
      * MTR computes a local speedTarget inside simulateMoving and immediately uses that local
@@ -65,6 +69,26 @@ public abstract class VehicleMixin {
             remap = false)
     private double mtr4atc$capManualSpeedTarget(double original) {
         return mtr4atc$capLocalSpeedTarget(original, 1);
+    }
+
+    /**
+     * A zero-speed ATC action is a latched stop, not a momentary speed target.
+     * MTR calls simulateStopped only after speed has reached zero. Automatic
+     * operation acknowledges the stop at that point; manual operation remains
+     * held until the driver explicitly requests reset.
+     */
+    @Inject(method = "simulateStopped", at = @At("HEAD"), cancellable = true, remap = false)
+    private void mtr4atc$handleStoppedAtcLatch(long millisElapsed,
+            ObjectArrayList<Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>>> vehiclePositions,
+            int currentIndex, CallbackInfo ci) {
+        if (isClientside) return;
+        Vehicle vehicle = (Vehicle) (Object) this;
+        if (!VehicleScriptRuntime.isStopLatched(vehicle)) return;
+        if (mtr4atc$isCurrentlyManual()) {
+            ci.cancel();
+            return;
+        }
+        VehicleScriptRuntime.recoverAutomaticStop(vehicle);
     }
 
     @Inject(method = "simulate", at = @At("TAIL"), remap = false)
