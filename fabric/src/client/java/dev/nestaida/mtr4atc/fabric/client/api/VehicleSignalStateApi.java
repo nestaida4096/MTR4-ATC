@@ -75,6 +75,36 @@ public final class VehicleSignalStateApi {
         return requestLatestSignalState(trainId, callback);
     }
 
+    /**
+     * Returns the wrapper's exact runtime ID as decimal text for scripting diagnostics.
+     * Unlike concatenating getId() in JavaScript, this never converts the long to Number.
+     */
+    public static String getVehicleIdString(Object vehicleWrapper) {
+        if (vehicleWrapper == null) {
+            throw new IllegalArgumentException("vehicleWrapper must not be null");
+        }
+        try {
+            java.lang.reflect.Method getId = vehicleWrapper.getClass().getMethod("getId");
+            Class<?> returnType = getId.getReturnType();
+            if (returnType != long.class && returnType != Long.class) {
+                throw new IllegalArgumentException(
+                        "Vehicle wrapper getId() must return long or Long, got " + returnType.getName()
+                );
+            }
+            Object rawId = getId.invoke(vehicleWrapper);
+            if (!(rawId instanceof Long exactId)) {
+                throw new IllegalArgumentException("Vehicle wrapper getId() returned null or a non-Long value");
+            }
+            return Long.toString(exactId.longValue());
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalArgumentException(
+                    "Could not read an exact 64-bit train ID from vehicle wrapper "
+                            + vehicleWrapper.getClass().getName(),
+                    exception
+            );
+        }
+    }
+
     public static synchronized long requestLatestSignalState(long trainId, Consumer<Result> callback) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.getNetworkHandler() == null || callback == null || PENDING.size() >= MAX_PENDING) return -1;
@@ -125,7 +155,12 @@ public final class VehicleSignalStateApi {
     }
 
     /** value is meaningful only when status is AVAILABLE; every signed int remains a valid signal. */
-    public record Result(long trainId, Status status, int value, long ageMillis) {}
+    public record Result(long trainId, Status status, int value, long ageMillis) {
+        /** Exact decimal representation safe for JavaScript engines with 53-bit Number integers. */
+        public String trainIdString() {
+            return Long.toString(trainId);
+        }
+    }
 
     private record Pending(long trainId, Consumer<Result> callback) {}
 }
