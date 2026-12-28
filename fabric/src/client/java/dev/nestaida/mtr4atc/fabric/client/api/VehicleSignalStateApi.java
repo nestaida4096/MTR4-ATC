@@ -53,8 +53,11 @@ public final class VehicleSignalStateApi {
             int statusCode = buf.readVarInt();
             int value = buf.readInt();
             long ageMillis = buf.readLong();
-            Pending pending = PENDING.remove(requestId);
+            // Validate both correlation fields before consuming the callback. A malformed or
+            // mismatched response must not discard a legitimate pending request.
+            Pending pending = PENDING.get(requestId);
             if (pending == null || pending.trainId != trainId) return;
+            if (!PENDING.remove(requestId, pending)) return;
             Status status = switch (statusCode) {
                 case 0 -> Status.AVAILABLE;
                 case 1 -> Status.NOT_YET_AVAILABLE;
