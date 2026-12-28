@@ -59,10 +59,15 @@ public final class VehicleCommandDispatcher {
         Target target = TARGETS.get(key);
         if (target == null || System.nanoTime() - target.lastSeenNanos > TARGET_TTL_NANOS) return false;
         long sequence = SEQUENCE.incrementAndGet();
+        // Publish synchronously on the server thread so client API queries cannot observe
+        // the previous signal while the simulator-thread mailbox task is still queued.
+        if (!SIGNAL_STATES.publish(dimension, consistId, sequence, value, System.nanoTime())) return false;
         target.simulator.run(() -> {
-            if (TARGETS.get(key) != target || !target.vehicle.isValid()) return;
-            if (target.vehicle.getId() != consistId || !target.simulator.dimension.equals(dimension)) return;
-            SIGNAL_STATES.publish(dimension, consistId, sequence, value, System.nanoTime());
+            if (TARGETS.get(key) != target || !target.vehicle.isValid()
+                    || target.vehicle.getId() != consistId || !target.simulator.dimension.equals(dimension)) {
+                SIGNAL_STATES.removeIfSequence(dimension, consistId, sequence);
+                return;
+            }
             if (MAILBOX.publish(dimension, consistId, sequence, value)
                     && target.leadingVehicleId != null
                     && VehicleScriptRuntime.execute(target.vehicle, target.leadingVehicleId, value)) {
