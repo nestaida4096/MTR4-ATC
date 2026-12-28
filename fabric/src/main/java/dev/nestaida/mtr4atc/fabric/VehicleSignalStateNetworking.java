@@ -39,7 +39,11 @@ public final class VehicleSignalStateNetworking {
             send(player, requestId, trainId, 3, 0, -1);
             return;
         }
-        String dimension = player.getServerWorld().getRegistryKey().getValue().toString();
+        var dimensionId = player.getServerWorld().getRegistryKey().getValue();
+        // MTR 4.0.5 keys Simulator.dimension as namespace/path, while Minecraft
+        // Identifier.toString() uses namespace:path. Keep query keys identical to
+        // the format used by VehicleSnapshotBridge and VehicleCommandDispatcher.
+        String dimension = dimensionId.getNamespace() + "/" + dimensionId.getPath();
         VehicleSignalStateStore.Lookup lookup = VehicleCommandDispatcher.latestSignalState(dimension, trainId);
         if (lookup.status() == VehicleSignalStateStore.Status.UNKNOWN && shouldLogUnknown(player, dimension, trainId)) {
             Mtr4AtcFabric.LOGGER.warn(
