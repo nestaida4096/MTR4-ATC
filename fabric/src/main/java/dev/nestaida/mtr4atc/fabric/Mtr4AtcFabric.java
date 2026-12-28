@@ -37,8 +37,10 @@ public final class Mtr4AtcFabric implements ModInitializer {
         VehicleSignalStateNetworking.register();
         TransponderConfigurationNetworking.register();
         ScriptPackTransferNetworking.register();
-        CommandRegistrationCallback.EVENT.register(
-                (dispatcher, registryAccess, environment) -> TransponderCommands.register(dispatcher));
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
+            TransponderCommands.register(dispatcher);
+            ManualAtcResetCommand.register(dispatcher);
+        });
         ServerChunkEvents.CHUNK_LOAD.register(TransponderRegistry::onChunkLoad);
         ServerChunkEvents.CHUNK_UNLOAD.register(TransponderRegistry::onChunkUnload);
         ServerTickEvents.END_SERVER_TICK.register(server -> VehicleSnapshotBridge.drainOnServerThread());
