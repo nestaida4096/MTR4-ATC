@@ -2,16 +2,21 @@ package dev.nestaida.mtr4atc.common;
 
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Bounded, expiring latest signal values, separate from the one-shot command mailbox. */
+/** Bounded latest signal values. A published value remains valid until replaced or explicitly removed. */
 public final class VehicleSignalStateStore {
     private final int capacity;
-    private final long ttlNanos;
     private final ConcurrentHashMap<Key, Entry> values = new ConcurrentHashMap<>();
 
-    public VehicleSignalStateStore(int capacity, long ttlNanos) {
-        if (capacity < 1 || ttlNanos < 1) throw new IllegalArgumentException("capacity and ttl must be positive");
+    public VehicleSignalStateStore(int capacity) {
+        if (capacity < 1) throw new IllegalArgumentException("capacity must be positive");
         this.capacity = capacity;
-        this.ttlNanos = ttlNanos;
+    }
+
+    /** Compatibility constructor; signal-state freshness is intentionally not time-limited. */
+    @Deprecated
+    public VehicleSignalStateStore(int capacity, long ignoredTtlNanos) {
+        this(capacity);
+        if (ignoredTtlNanos < 1) throw new IllegalArgumentException("ttl must be positive");
     }
 
     public synchronized boolean publish(String dimension, long trainId, long sequence, int value, long nowNanos) {
@@ -23,11 +28,11 @@ public final class VehicleSignalStateStore {
         return true;
     }
 
+    /** Returns the latest published value regardless of its age. */
     public Lookup lookup(String dimension, long trainId, long nowNanos) {
         Entry entry = values.get(key(dimension, trainId));
         if (entry == null) return Lookup.unavailable();
         long age = Math.max(0, nowNanos - entry.updatedAtNanos);
-        if (age > ttlNanos) return Lookup.stale(age);
         return Lookup.available(entry.value, age);
     }
 
@@ -49,6 +54,7 @@ public final class VehicleSignalStateStore {
     private record Key(String dimension, long trainId) {}
     private record Entry(long sequence, int value, long updatedAtNanos) {}
 
+    /** STALE is retained as a wire/API compatibility value; this store no longer emits it. */
     public enum Status { AVAILABLE, UNAVAILABLE, STALE, UNKNOWN }
 
     public record Lookup(Status status, int value, long ageNanos) {
