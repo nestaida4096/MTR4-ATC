@@ -97,22 +97,58 @@ public final class VehicleSnapshotBridge {
      * collections. This deliberately does not depend on Vehicle.simulate mixin callbacks.
      * Must run on the owning Simulator thread.
      */
+    private static volatile long lastActiveScanNanos;
+    private static volatile String lastActiveScanDimension = "none";
+    private static volatile int lastActiveScanSidings;
+    private static volatile int lastActiveScanVehicles;
+    private static volatile int lastActiveScanOnRoute;
+    private static volatile int lastActiveScanRegistered;
+    private static volatile int lastActiveScanMissingHead;
+
     public static void captureActiveVehicles(Simulator simulator) {
         if (simulator == null) return;
+        int[] counts = new int[4]; // vehicles, on-route, registered, missing head
+        int sidingCount = simulator.sidings.size();
         simulator.sidings.forEach(siding -> forEachActiveVehicle(siding, vehicle -> {
+            counts[0]++;
             if (!vehicle.getIsOnRoute()) {
                 VehicleCommandDispatcher.unregister(simulator.dimension, vehicle.getId());
                 return;
             }
+            counts[1]++;
             var head = vehicle.getHeadPosition();
-            if (head == null) return;
+            if (head == null) {
+                counts[3]++;
+                return;
+            }
             List<String> cars = new ArrayList<>();
             vehicle.vehicleExtraData.immutableVehicleCars.forEach(car -> cars.add(car.getVehicleId()));
             VehicleSnapshot snapshot = new VehicleSnapshot(
                     simulator.dimension, vehicle.getId(), true, vehicle.getReversed(), vehicle.isMoving(),
                     head.x(), head.y(), head.z(), cars, System.nanoTime(), List.of(), Double.NaN);
             VehicleCommandDispatcher.register(vehicle, simulator, snapshot);
+            counts[2]++;
         }));
+        lastActiveScanDimension = simulator.dimension;
+        lastActiveScanSidings = sidingCount;
+        lastActiveScanVehicles = counts[0];
+        lastActiveScanOnRoute = counts[1];
+        lastActiveScanRegistered = counts[2];
+        lastActiveScanMissingHead = counts[3];
+        lastActiveScanNanos = System.nanoTime();
+    }
+
+    public static String activeScanDiagnostics() {
+        long scannedAt = lastActiveScanNanos;
+        if (scannedAt == 0) return "activeScan=NEVER";
+        long ageMs = Math.max(0, System.nanoTime() - scannedAt) / 1_000_000L;
+        return "activeScanDimension=" + lastActiveScanDimension
+                + " activeScanAgeMs=" + ageMs
+                + " sidings=" + lastActiveScanSidings
+                + " vehicles=" + lastActiveScanVehicles
+                + " onRoute=" + lastActiveScanOnRoute
+                + " registered=" + lastActiveScanRegistered
+                + " missingHead=" + lastActiveScanMissingHead;
     }
 
     /**
