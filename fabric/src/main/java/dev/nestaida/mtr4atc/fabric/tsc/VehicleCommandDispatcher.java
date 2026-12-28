@@ -5,6 +5,8 @@ import dev.nestaida.mtr4atc.common.VehicleSignalStateStore;
 import dev.nestaida.mtr4atc.fabric.VehicleScriptRuntime;
 import org.mtr.core.data.Vehicle;
 import org.mtr.core.simulation.Simulator;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.Text;
 
 import java.util.List;
 import java.util.Comparator;
@@ -75,6 +77,40 @@ public final class VehicleCommandDispatcher {
             }
         });
         return true;
+    }
+
+    /**
+     * Queue a manual stop recovery for the MTR vehicle whose active driver is the requesting player.
+     * The driver identity is revalidated on the owning simulator thread before changing state.
+     */
+    public static boolean requestManualStopRecovery(ServerPlayerEntity player) {
+        if (player == null || player.getServer() == null) return false;
+        var worldId = player.getServerWorld().getRegistryKey().getValue();
+        String dimension = worldId.getNamespace() + "/" + worldId.getPath();
+        for (var entry : TARGETS.entrySet()) {
+            Key key = entry.getKey();
+            Target target = entry.getValue();
+            if (!target.simulator.dimension.equals(dimension)
+                    || !target.simulator.isRiding(player.getUuid(), target.vehicle.getId())) continue;
+            target.simulator.run(() -> {
+                if (TARGETS.get(key) != target) return;
+                boolean[] isDriver = {false};
+                target.vehicle.vehicleExtraData.iterateRidingEntities(ridingEntity -> {
+                    if (ridingEntity.uuid.equals(player.getUuid()) && ridingEntity.isDriver()) isDriver[0] = true;
+                });
+                final String message;
+                if (!isDriver[0]) {
+                    message = "ATC recovery denied: you are not the active driver of this vehicle.";
+                } else if (VehicleScriptRuntime.recoverManualStop(target.vehicle)) {
+                    message = "ATC stop acknowledged. Apply a fresh manual power input to depart.";
+                } else {
+                    message = "No manual ATC stop is awaiting recovery.";
+                }
+                player.getServer().execute(() -> player.sendMessage(Text.literal(message), false));
+            });
+            return true;
+        }
+        return false;
     }
 
     public static VehicleSignalStateStore.Lookup latestSignalState(String dimension, long consistId) {
