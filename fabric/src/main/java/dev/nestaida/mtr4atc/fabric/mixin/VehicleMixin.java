@@ -52,7 +52,7 @@ public abstract class VehicleMixin {
     @ModifyExpressionValue(
             method = "simulateMoving",
             at = @At(value = "INVOKE",
-                    target = "Lorg/mtr/core/data/Siding;getUpcomingSlowerSpeed(Lorg/mtr/libraries/it/unimi/dsi/fastutil/objects/ObjectArrayList;IDDD)D"),
+                    target = "Lorg/mtr/core/data/Siding;getUpcomingSlowerSpeed(Lorg/mtr/libraries/it/unimi/dsi/fastutil/objects/ObjectList;IDDD)D"),
             remap = false)
     private double mtr4atc$capUpcomingSpeedTarget(double original) {
         return mtr4atc$capLocalSpeedTarget(original, deviationSpeedAdjustment);
