@@ -136,7 +136,7 @@ public final class VehicleScriptRuntime {
 
     /** Called on the owning Simulator thread after validating the requesting player is the driver. */
     public static boolean recoverManualStop(Vehicle vehicle) {
-        if (!ATC_STOP_LATCHES.remove(vehicle)) return false;
+        if (!vehicle.vehicleExtraData.getIsCurrentlyManual() || !ATC_STOP_LATCHES.remove(vehicle)) return false;
         SPEED_LIMITS.remove(vehicle);
         // Require a fresh manual power input after acknowledgement; never reuse a stale traction notch.
         ((VehicleExtraDataInvoker) vehicle.vehicleExtraData).mtr4atc$setPowerLevel(0);
