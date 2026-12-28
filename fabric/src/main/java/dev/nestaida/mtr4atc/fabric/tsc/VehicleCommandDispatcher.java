@@ -102,7 +102,8 @@ public final class VehicleCommandDispatcher {
                     })
                     .collect(java.util.stream.Collectors.joining(",", "[", "]"));
             return "target=ABSENT sameIdOtherDimension=" + sameIdOtherDimension
-                    + " trackedTargets=" + TARGETS.size() + " tracked=" + tracked;
+                    + " trackedTargets=" + TARGETS.size() + " tracked=" + tracked
+                    + " " + VehicleSnapshotBridge.activeScanDiagnostics();
         }
         long ageMillis = Math.max(0, now - target.lastSeenNanos) / 1_000_000L;
         return "target=PRESENT targetAgeMs=" + ageMillis
