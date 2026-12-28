@@ -42,23 +42,12 @@ public abstract class VehicleMixin {
     }
 
     @Inject(method = "simulate", at = @At("TAIL"), remap = false)
-    private void mtr4atc$applyAtcLimitAndCapture(long millisElapsed,
+    private void mtr4atc$captureAfterSimulation(long millisElapsed,
             ObjectArrayList<Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>>> vehiclePositions,
             Long2LongAVLTreeMap vehicleTimesAlongRoute, CallbackInfo ci) {
-        Vehicle vehicle = (Vehicle) (Object) this;
-        if (!isClientside) {
-            VehicleSchemaAccessor access = (VehicleSchemaAccessor) vehicle;
-            Double limit = VehicleScriptRuntime.speedLimitMetersPerMillisecond(vehicle);
-            if (limit != null) {
-                AtcSpeedLimit.Result clamped = AtcSpeedLimit.clamp(
-                        access.mtr4atc$getSpeed(), access.mtr4atc$getRailProgress(), millisElapsed, limit);
-                if (clamped.speedMetersPerMillisecond() != access.mtr4atc$getSpeed()) {
-                    access.mtr4atc$setSpeed(clamped.speedMetersPerMillisecond());
-                    access.mtr4atc$setRailProgress(clamped.railProgress());
-                    VehicleScriptRuntime.recordClampedTick();
-                }
-            }
-        }
-        VehicleSnapshotBridge.capture(vehicle, isClientside, vehiclePositions);
+        // Do not hard-clamp the physical speed after simulation. MTR's own speed-control
+        // loop must apply its normal acceleration/deceleration behavior toward the ATC-capped
+        // speedTarget. Rewriting speed and railProgress here caused a one-tick discontinuity.
+        VehicleSnapshotBridge.capture((Vehicle) (Object) this, isClientside, vehiclePositions);
     }
 }
