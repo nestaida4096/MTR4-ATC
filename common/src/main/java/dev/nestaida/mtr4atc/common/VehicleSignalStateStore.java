@@ -32,6 +32,12 @@ public final class VehicleSignalStateStore {
     }
 
     public void remove(String dimension, long trainId) { values.remove(key(dimension, trainId)); }
+
+    /** Remove a speculative publication only if no newer signal has replaced it. */
+    public boolean removeIfSequence(String dimension, long trainId, long sequence) {
+        Entry current = values.get(key(dimension, trainId));
+        return current != null && current.sequence == sequence && values.remove(key(dimension, trainId), current);
+    }
     public void clear() { values.clear(); }
     public int size() { return values.size(); }
 
