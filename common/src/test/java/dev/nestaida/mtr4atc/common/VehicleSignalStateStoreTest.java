@@ -32,6 +32,16 @@ class VehicleSignalStateStoreTest {
         assertEquals(VehicleSignalStateStore.Status.UNKNOWN, VehicleSignalStateStore.Lookup.unknown().status());
     }
 
+    @Test void rollbackOnlyRemovesTheMatchingPublicationAndPreservesNewerValues() {
+        VehicleSignalStateStore store = new VehicleSignalStateStore(8, 1_000_000_000L);
+        assertTrue(store.publish("overworld", 7L, 10L, 100, 1L));
+        assertTrue(store.publish("overworld", 7L, 11L, 200, 2L));
+        assertFalse(store.removeIfSequence("overworld", 7L, 10L));
+        assertEquals(200, store.lookup("overworld", 7L, 3L).value());
+        assertTrue(store.removeIfSequence("overworld", 7L, 11L));
+        assertEquals(VehicleSignalStateStore.Status.UNAVAILABLE, store.lookup("overworld", 7L, 4L).status());
+    }
+
     @Test void enforcesCapacity() {
         VehicleSignalStateStore store = new VehicleSignalStateStore(1, 100);
         assertTrue(store.publish("overworld", 1, 1, 1, 1));
