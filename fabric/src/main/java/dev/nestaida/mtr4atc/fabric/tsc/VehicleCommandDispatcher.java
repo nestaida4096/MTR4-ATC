@@ -84,6 +84,24 @@ public final class VehicleCommandDispatcher {
         return SIGNAL_STATES.lookup(dimension, consistId, System.nanoTime());
     }
 
+    /** Diagnostic snapshot for a missing or expired runtime target. */
+    public static String signalStateDiagnostics(String dimension, long consistId) {
+        long now = System.nanoTime();
+        Target target = TARGETS.get(new Key(dimension, consistId));
+        if (target == null) {
+            boolean sameIdOtherDimension = TARGETS.keySet().stream()
+                    .anyMatch(key -> key.consistId() == consistId && !key.dimension().equals(dimension));
+            return "target=ABSENT sameIdOtherDimension=" + sameIdOtherDimension
+                    + " trackedTargets=" + TARGETS.size();
+        }
+        long ageMillis = Math.max(0, now - target.lastSeenNanos) / 1_000_000L;
+        return "target=PRESENT targetAgeMs=" + ageMillis
+                + " targetExpired=" + (now - target.lastSeenNanos > TARGET_TTL_NANOS)
+                + " vehicleValid=" + target.vehicle.isValid()
+                + " vehicleIdMatches=" + (target.vehicle.getId() == consistId)
+                + " simulatorDimension=" + target.simulator.dimension
+                + " trackedTargets=" + TARGETS.size();
+    }
     public static Integer consume(String dimension, long consistId) {
         return MAILBOX.consume(dimension, consistId);
     }
