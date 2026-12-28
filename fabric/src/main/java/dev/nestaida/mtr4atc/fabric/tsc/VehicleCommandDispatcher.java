@@ -91,8 +91,18 @@ public final class VehicleCommandDispatcher {
         if (target == null) {
             boolean sameIdOtherDimension = TARGETS.keySet().stream()
                     .anyMatch(key -> key.consistId() == consistId && !key.dimension().equals(dimension));
+            String tracked = TARGETS.entrySet().stream()
+                    .limit(8)
+                    .map(entry -> {
+                        Target candidate = entry.getValue();
+                        long ageMs = Math.max(0, now - candidate.lastSeenNanos) / 1_000_000L;
+                        return entry.getKey().dimension() + ":" + entry.getKey().consistId()
+                                + "(ageMs=" + ageMs
+                                + ",valid=" + candidate.vehicle.isValid() + ")";
+                    })
+                    .collect(java.util.stream.Collectors.joining(",", "[", "]"));
             return "target=ABSENT sameIdOtherDimension=" + sameIdOtherDimension
-                    + " trackedTargets=" + TARGETS.size();
+                    + " trackedTargets=" + TARGETS.size() + " tracked=" + tracked;
         }
         long ageMillis = Math.max(0, now - target.lastSeenNanos) / 1_000_000L;
         return "target=PRESENT targetAgeMs=" + ageMillis
