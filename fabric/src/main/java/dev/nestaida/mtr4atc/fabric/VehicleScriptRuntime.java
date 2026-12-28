@@ -11,10 +11,9 @@ import org.mtr.core.data.Vehicle;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 
-/** Server-owned vehicle response profiles and persistent ATC speed caps. */
+/** Server-owned vehicle response profiles, persistent ATC speed caps and stop recovery. */
 public final class VehicleScriptRuntime {
     private static final Gson GSON = new Gson();
     private static final int MAX_BYTES = 65536;
@@ -22,8 +21,12 @@ public final class VehicleScriptRuntime {
     // VehicleSchema is mutable; use identity semantics so a changing equals/hashCode cannot orphan a cap.
     private static final Map<Vehicle, Double> SPEED_LIMITS =
             Collections.synchronizedMap(new IdentityHashMap<>());
+    // A zero-speed signal is latched until automatic stop recovery or an explicit manual reset.
+    private static final Set<Vehicle> ATC_STOP_LATCHES =
+            Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
     private static final LongAdder EXECUTED = new LongAdder(), MISSING = new LongAdder(), FAILURES = new LongAdder();
     private static final LongAdder CLAMPED_TICKS = new LongAdder();
+    private static final LongAdder AUTO_STOP_RECOVERIES = new LongAdder(), MANUAL_STOP_RECOVERIES = new LongAdder();
     private static volatile String lastActionVehicleId = "none";
     private static volatile long lastActionConsistId;
     private static volatile int lastActionSignal;
@@ -34,6 +37,7 @@ public final class VehicleScriptRuntime {
     public static synchronized void load() {
         SCRIPTS.clear();
         SPEED_LIMITS.clear();
+        ATC_STOP_LATCHES.clear();
         Path root = FabricLoader.getInstance().getConfigDir().resolve("mtr4-atc");
         Path manifest = root.resolve("vehicles.json");
         Path dir = root.resolve("scripts");
@@ -94,8 +98,14 @@ public final class VehicleScriptRuntime {
                 invoker.mtr4atc$setPowerLevel(Math.max(0, Math.min(max, action.powerLevel())));
             }
             Double speedLimit = AtcSpeedLimit.kmhToMetersPerMillisecondOrNull(action.speedTarget());
-            if (speedLimit == null) SPEED_LIMITS.remove(vehicle);
-            else SPEED_LIMITS.put(vehicle, speedLimit);
+            if (speedLimit == null) {
+                SPEED_LIMITS.remove(vehicle);
+                ATC_STOP_LATCHES.remove(vehicle);
+            } else {
+                SPEED_LIMITS.put(vehicle, speedLimit);
+                if (speedLimit == 0) ATC_STOP_LATCHES.add(vehicle);
+                else ATC_STOP_LATCHES.remove(vehicle);
+            }
             lastActionVehicleId = vehicleId;
             lastActionConsistId = vehicle.getId();
             lastActionSignal = signal;
@@ -110,16 +120,47 @@ public final class VehicleScriptRuntime {
         }
     }
 
+    /** True while a zero-speed ATC action is awaiting the appropriate recovery operation. */
+    public static boolean isStopLatched(Vehicle vehicle) {
+        return ATC_STOP_LATCHES.contains(vehicle);
+    }
+
+    /** Called only from MTR's stopped simulation branch; automatic operation recovers at standstill. */
+    public static boolean recoverAutomaticStop(Vehicle vehicle) {
+        if (!ATC_STOP_LATCHES.remove(vehicle)) return false;
+        SPEED_LIMITS.remove(vehicle);
+        AUTO_STOP_RECOVERIES.increment();
+        Mtr4AtcFabric.LOGGER.info("ATC automatic stop recovery: consistId={}", vehicle.getId());
+        return true;
+    }
+
+    /** Called on the owning Simulator thread after validating the requesting player is the driver. */
+    public static boolean recoverManualStop(Vehicle vehicle) {
+        if (!ATC_STOP_LATCHES.remove(vehicle)) return false;
+        SPEED_LIMITS.remove(vehicle);
+        // Require a fresh manual power input after acknowledgement; never reuse a stale traction notch.
+        ((VehicleExtraDataInvoker) vehicle.vehicleExtraData).mtr4atc$setPowerLevel(0);
+        MANUAL_STOP_RECOVERIES.increment();
+        Mtr4AtcFabric.LOGGER.info("ATC manual stop recovery: consistId={}", vehicle.getId());
+        return true;
+    }
+
     /** Called from Vehicle.simulate's tail on the same TSC simulation thread. */
     public static Double speedLimitMetersPerMillisecond(Vehicle vehicle) {
         return SPEED_LIMITS.get(vehicle);
     }
 
     public static void clearVehicle(Vehicle vehicle) {
-        if (vehicle != null) SPEED_LIMITS.remove(vehicle);
+        if (vehicle != null) {
+            SPEED_LIMITS.remove(vehicle);
+            ATC_STOP_LATCHES.remove(vehicle);
+        }
     }
 
-    public static void clearAll() { SPEED_LIMITS.clear(); }
+    public static void clearAll() {
+        SPEED_LIMITS.clear();
+        ATC_STOP_LATCHES.clear();
+    }
 
     public static double speedLimitKmh(Vehicle vehicle) {
         Double limit = SPEED_LIMITS.get(vehicle);
@@ -130,6 +171,8 @@ public final class VehicleScriptRuntime {
         synchronized (SPEED_LIMITS) { return SPEED_LIMITS.size(); }
     }
 
+    public static long autoStopRecoveryCount() { return AUTO_STOP_RECOVERIES.sum(); }
+    public static long manualStopRecoveryCount() { return MANUAL_STOP_RECOVERIES.sum(); }
     public static void recordClampedTick() { CLAMPED_TICKS.increment(); }
     public static long clampedTickCount() { return CLAMPED_TICKS.sum(); }
     public static long executedCount() { return EXECUTED.sum(); }
