@@ -58,7 +58,7 @@ public final class TscSignalBlockOccupancy {
 
         int blockOrdinal = 0;
         int blockStartIndex = firstIndex;
-        while (blockOrdinal < maximumBlocks && blockStartIndex < path.size()) {
+        while (blockOrdinal <= maximumBlocks && blockStartIndex < path.size()) {
             PathData blockStart = path.get(blockStartIndex);
             IntAVLTreeSet blockColors = blockStart.getSignalColors();
             // MTR only defines a signal block while the starting rail has signal colors.
