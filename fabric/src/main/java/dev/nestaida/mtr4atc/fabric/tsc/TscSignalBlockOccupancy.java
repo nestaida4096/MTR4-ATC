@@ -10,13 +10,14 @@ import org.mtr.libraries.it.unimi.dsi.fastutil.objects.Object2ObjectAVLTreeMap;
 import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectArrayList;
 
 /**
- * Walks the selected immutable MTR route in travel order, one native signal block
- * at a time. Block boundaries follow the same signal-color intersection rule used
- * by Vehicle.checkAndBlockSignal; occupancy is checked against TSC's two snapshots.
+ * Walks the selected immutable MTR route in travel order, counting only path
+ * segments that actually begin a native signal block. Unsignalled path segments
+ * are traversed but are not themselves signal-block starts, matching
+ * Vehicle.checkAndBlockSignal.
  *
- * @return 0 for the current block, positive N for the Nth block ahead,
- *         Integer.MAX_VALUE when the configured block horizon is clear, or -1
- *         when the route or occupancy data cannot prove the result.
+ * @return 0 for the first block at/ahead of the current route position, positive N
+ *         for the Nth following block, Integer.MAX_VALUE when the configured
+ *         block horizon is clear, or -1 when MTR data cannot prove the result.
  */
 public final class TscSignalBlockOccupancy {
     private static final double EPSILON = 1.0E-6;
@@ -37,49 +38,56 @@ public final class TscSignalBlockOccupancy {
         var path = vehicle.vehicleExtraData.immutablePath;
         if (path == null || path.isEmpty()) return -1;
 
-        int firstIndex = -1;
-        double coveredUntil = routeProgress;
+        int cursor = -1;
         for (int i = 0; i < path.size(); i++) {
             PathData pathData = path.get(i);
-            if (pathData == null) return -1;
-            double start = pathData.getStartDistance();
-            double end = pathData.getEndDistance();
-            if (!Double.isFinite(start) || !Double.isFinite(end) || end <= start) return -1;
-            if (end <= routeProgress) continue;
-            if (firstIndex < 0) {
-                if (start > routeProgress + EPSILON) return -1;
-                firstIndex = i;
-            }
-            double segmentStart = Math.max(routeProgress, start);
-            if (segmentStart > coveredUntil + EPSILON) return -1;
-            coveredUntil = Math.max(coveredUntil, end);
+            if (!validPathData(pathData)) return -1;
+            if (pathData.getEndDistance() <= routeProgress) continue;
+            if (pathData.getStartDistance() > routeProgress + EPSILON) return -1;
+            cursor = i;
+            break;
         }
-        if (firstIndex < 0) return -1;
+        if (cursor < 0) return -1;
 
         int blockOrdinal = 0;
-        int blockStartIndex = firstIndex;
-        while (blockOrdinal <= maximumBlocks && blockStartIndex < path.size()) {
-            PathData blockStart = path.get(blockStartIndex);
+        double coveredUntil = routeProgress;
+        while (blockOrdinal <= maximumBlocks) {
+            // MTR path data can contain ordinary, unsignalled rails between
+            // signal-bearing rails. They are not valid block starts.
+            while (cursor < path.size()) {
+                PathData candidate = path.get(cursor);
+                if (!validPathData(candidate)
+                        || !extendCoverage(candidate, routeProgress, coveredUntil)) return -1;
+                coveredUntil = Math.max(coveredUntil, candidate.getEndDistance());
+                IntAVLTreeSet colors = candidate.getSignalColors();
+                if (colors != null && !colors.isEmpty()) break;
+                cursor++;
+            }
+            if (cursor >= path.size()) return -1;
+
+            PathData blockStart = path.get(cursor);
             IntAVLTreeSet blockColors = blockStart.getSignalColors();
-            // MTR only defines a signal block while the starting rail has signal colors.
-            // Without them there is no authoritative boundary to count.
             if (blockColors == null || blockColors.isEmpty()) return -1;
 
-            int blockEndIndex = blockStartIndex + 1;
-            while (blockEndIndex < path.size()) {
-                PathData candidate = path.get(blockEndIndex);
-                if (candidate == null) return -1;
+            int blockEnd = cursor + 1;
+            while (blockEnd < path.size()) {
+                PathData candidate = path.get(blockEnd);
+                if (!validPathData(candidate)
+                        || !extendCoverage(candidate, routeProgress, coveredUntil)) return -1;
+                coveredUntil = Math.max(coveredUntil, candidate.getEndDistance());
+
                 IntAVLTreeSet candidateColors = candidate.getSignalColors();
-                if (candidateColors == null || candidateColors.isEmpty()
+                // This is the same boundary condition used by MTR:
+                // no shared signal color (including an empty color set) ends the block.
+                if (candidateColors == null
                         || candidateColors.intStream().noneMatch(blockColors::contains)) {
                     break;
                 }
-                blockEndIndex++;
+                blockEnd++;
             }
 
-            for (int pathIndex = blockStartIndex; pathIndex < blockEndIndex; pathIndex++) {
+            for (int pathIndex = cursor; pathIndex < blockEnd; pathIndex++) {
                 PathData pathData = path.get(pathIndex);
-                if (pathData == null) return -1;
                 double segmentStart = Math.max(routeProgress, pathData.getStartDistance());
                 double segmentEnd = pathData.getEndDistance();
                 if (segmentEnd <= segmentStart) continue;
@@ -110,14 +118,23 @@ public final class TscSignalBlockOccupancy {
                 }
             }
 
-            if (blockEndIndex >= path.size()) {
-                // The selected route ended before another native signal block was available.
-                return -1;
-            }
-            blockStartIndex = blockEndIndex;
+            if (blockEnd >= path.size()) return -1;
+            cursor = blockEnd;
             blockOrdinal++;
         }
 
-        return blockOrdinal >= maximumBlocks ? Integer.MAX_VALUE : -1;
+        return Integer.MAX_VALUE;
+    }
+
+    private static boolean validPathData(PathData pathData) {
+        return pathData != null
+                && Double.isFinite(pathData.getStartDistance())
+                && Double.isFinite(pathData.getEndDistance())
+                && pathData.getEndDistance() > pathData.getStartDistance();
+    }
+
+    private static boolean extendCoverage(PathData pathData, double routeProgress, double coveredUntil) {
+        double segmentStart = Math.max(routeProgress, pathData.getStartDistance());
+        return segmentStart <= coveredUntil + EPSILON;
     }
 }
