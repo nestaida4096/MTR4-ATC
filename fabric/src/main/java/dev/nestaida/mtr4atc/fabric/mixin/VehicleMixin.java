@@ -71,6 +71,19 @@ public abstract class VehicleMixin {
         return mtr4atc$capLocalSpeedTarget(original, 1);
     }
 
+    /** Apply MTR's normal service brake while a manual train is under a latched ATC 0. */
+    @ModifyExpressionValue(
+            method = "simulateMoving",
+            at = @At(value = "INVOKE",
+                    target = "Lorg/mtr/core/data/VehicleExtraData;getPowerLevel()I"),
+            remap = false)
+    private int mtr4atc$brakeForManualAtcStop(int original) {
+        Vehicle vehicle = (Vehicle) (Object) this;
+        return !isClientside && mtr4atc$isCurrentlyManual()
+                && VehicleScriptRuntime.isStopLatched(vehicle)
+                ? -Vehicle.POWER_LEVEL_RATIO : original;
+    }
+
     /**
      * A zero-speed ATC action is a latched stop, not a momentary speed target.
      * MTR calls simulateStopped only after speed has reached zero. Automatic
