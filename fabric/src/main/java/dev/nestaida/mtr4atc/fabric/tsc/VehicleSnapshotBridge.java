@@ -18,7 +18,10 @@ import org.mtr.core.data.Vehicle;
 import org.mtr.core.simulation.Simulator;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.lang.reflect.Field;
 import java.util.concurrent.atomic.LongAdder;
@@ -40,6 +43,11 @@ public final class VehicleSnapshotBridge {
     private static final LongAdder droppedServerEvents = new LongAdder();
     private static final LongAdder detectedCrossings = new LongAdder();
     private static volatile Field sidingVehiclesField;
+    // The per-vehicle simulate mixin is the normal hot path. Keep the full reflective
+    // siding scan only as a low-frequency recovery/index refresh, not once per tick.
+    private static final long ACTIVE_SCAN_INTERVAL_NANOS = 2_000_000_000L;
+    private static final Map<Simulator, Long> ACTIVE_SCAN_SCHEDULE =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private VehicleSnapshotBridge() {}
 
@@ -107,6 +115,12 @@ public final class VehicleSnapshotBridge {
 
     public static void captureActiveVehicles(Simulator simulator) {
         if (simulator == null) return;
+        long scanStartedAt = System.nanoTime();
+        synchronized (ACTIVE_SCAN_SCHEDULE) {
+            Long previousScan = ACTIVE_SCAN_SCHEDULE.get(simulator);
+            if (previousScan != null && scanStartedAt - previousScan < ACTIVE_SCAN_INTERVAL_NANOS) return;
+            ACTIVE_SCAN_SCHEDULE.put(simulator, scanStartedAt);
+        }
         int[] counts = new int[4]; // vehicles, on-route, registered, missing head
         int sidingCount = simulator.sidings.size();
         simulator.sidings.forEach(siding -> forEachActiveVehicle(siding, vehicle -> {
@@ -214,5 +228,6 @@ public final class VehicleSnapshotBridge {
         TransponderRegistry.clear();
         SERVER_EVENT_GATE.clear();
         VehicleCommandDispatcher.clear();
+        ACTIVE_SCAN_SCHEDULE.clear();
     }
 }
