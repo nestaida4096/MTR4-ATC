@@ -28,6 +28,53 @@ public final class VehicleSignalStateApi {
      * Requests the most recent server-accepted signal state for a runtime consist ID.
      * @return positive request ID, or -1 if disconnected or the pending queue is full.
      */
+    /**
+     * Requests the latest signal state for a JCM/MTR vehicle wrapper without converting its
+     * 64-bit runtime ID through a JavaScript Number.
+     *
+     * Pass the vehicle wrapper itself from a script:
+     * {@code requestLatestSignalStateForVehicle(vehicle, callback)}.
+     *
+     * The wrapper's public zero-argument {@code getId()} method must return primitive
+     * {@code long} or {@link Long}. Reflection boxes a primitive long as Long, preserving
+     * all 64 bits before this method delegates to the regular request API.
+     *
+     * @return positive request ID, or -1 if disconnected, invalid, or the pending queue is full.
+     * @throws IllegalArgumentException if the wrapper does not expose an exact long getId().
+     */
+    public static long requestLatestSignalStateForVehicle(Object vehicleWrapper, Consumer<Result> callback) {
+        if (vehicleWrapper == null) {
+            throw new IllegalArgumentException("vehicleWrapper must not be null");
+        }
+        if (callback == null) {
+            return -1;
+        }
+
+        final long trainId;
+        try {
+            java.lang.reflect.Method getId = vehicleWrapper.getClass().getMethod("getId");
+            Class<?> returnType = getId.getReturnType();
+            if (returnType != long.class && returnType != Long.class) {
+                throw new IllegalArgumentException(
+                        "Vehicle wrapper getId() must return long or Long, got " + returnType.getName()
+                );
+            }
+            Object rawId = getId.invoke(vehicleWrapper);
+            if (!(rawId instanceof Long exactId)) {
+                throw new IllegalArgumentException("Vehicle wrapper getId() returned null or a non-Long value");
+            }
+            trainId = exactId.longValue();
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalArgumentException(
+                    "Could not read an exact 64-bit train ID from vehicle wrapper "
+                            + vehicleWrapper.getClass().getName(),
+                    exception
+            );
+        }
+
+        return requestLatestSignalState(trainId, callback);
+    }
+
     public static synchronized long requestLatestSignalState(long trainId, Consumer<Result> callback) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.getNetworkHandler() == null || callback == null || PENDING.size() >= MAX_PENDING) return -1;
