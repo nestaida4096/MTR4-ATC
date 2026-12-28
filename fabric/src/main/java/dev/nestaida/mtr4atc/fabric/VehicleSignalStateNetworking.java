@@ -11,6 +11,7 @@ import net.minecraft.util.Identifier;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Read-only client query endpoint for the latest server-accepted train signal integer. */
 public final class VehicleSignalStateNetworking {
@@ -20,6 +21,7 @@ public final class VehicleSignalStateNetworking {
     private static final int MAX_REQUESTS_PER_WINDOW = 12;
     private static final long WINDOW_NANOS = 1_000_000_000L;
     private static final Map<UUID, RateWindow> RATE_WINDOWS = new HashMap<>();
+    private static final Map<String, Long> UNKNOWN_LOG_TIMES = new ConcurrentHashMap<>();
 
     private VehicleSignalStateNetworking() {}
 
@@ -39,6 +41,12 @@ public final class VehicleSignalStateNetworking {
         }
         String dimension = player.getServerWorld().getRegistryKey().getValue().toString();
         VehicleSignalStateStore.Lookup lookup = VehicleCommandDispatcher.latestSignalState(dimension, trainId);
+        if (lookup.status() == VehicleSignalStateStore.Status.UNKNOWN && shouldLogUnknown(player, dimension, trainId)) {
+            Mtr4AtcFabric.LOGGER.warn(
+                    "Signal-state query returned UNKNOWN_TRAIN: player={} dimension={} consistId={} {}",
+                    player.getGameProfile().getName(), dimension, trainId,
+                    VehicleCommandDispatcher.signalStateDiagnostics(dimension, trainId));
+        }
         int status = switch (lookup.status()) {
             case AVAILABLE -> 0;
             case UNAVAILABLE -> 1;
@@ -72,7 +80,17 @@ public final class VehicleSignalStateNetworking {
         ServerPlayNetworking.send(player, RESPONSE, response);
     }
 
-    public static synchronized void clear() { RATE_WINDOWS.clear(); }
+    private static boolean shouldLogUnknown(ServerPlayerEntity player, String dimension, long trainId) {
+        long now = System.nanoTime();
+        String key = player.getUuid() + "|" + dimension + "|" + trainId;
+        Long previous = UNKNOWN_LOG_TIMES.put(key, now);
+        if (UNKNOWN_LOG_TIMES.size() > 4096) {
+            UNKNOWN_LOG_TIMES.entrySet().removeIf(entry -> now - entry.getValue() > 60_000_000_000L);
+        }
+        return previous == null || now - previous > 5_000_000_000L;
+    }
+
+    public static synchronized void clear() { RATE_WINDOWS.clear(); UNKNOWN_LOG_TIMES.clear(); }
 
     private static final class RateWindow {
         private long windowStartNanos;
