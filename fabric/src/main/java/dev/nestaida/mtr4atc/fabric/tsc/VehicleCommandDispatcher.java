@@ -16,7 +16,7 @@ public final class VehicleCommandDispatcher {
     private static final long TARGET_TTL_NANOS = 10_000_000_000L;
     private static final int MAX_TARGETS = 4096;
     private static final VehicleCommandMailbox MAILBOX = new VehicleCommandMailbox(8192);
-    private static final VehicleSignalStateStore SIGNAL_STATES = new VehicleSignalStateStore(8192, TARGET_TTL_NANOS);
+    private static final VehicleSignalStateStore SIGNAL_STATES = new VehicleSignalStateStore(8192);
     private static final ConcurrentHashMap<Key, Target> TARGETS = new ConcurrentHashMap<>();
     private static final AtomicLong SEQUENCE = new AtomicLong();
 
