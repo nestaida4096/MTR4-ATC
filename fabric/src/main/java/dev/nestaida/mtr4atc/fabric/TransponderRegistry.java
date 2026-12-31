@@ -31,13 +31,16 @@ public final class TransponderRegistry {
         LOADED.computeIfAbsent(dimension, ignored -> new HashMap<>()).put(chunkKey, entries);
         recomputeMaximums(dimension);
     }
+    /**
+     * Keep the last authoritative block-entity snapshot after a chunk unload.
+     * MTR vehicle simulation can cross a terminal while its Minecraft chunk is
+     * not loaded. Removing this entry made detection depend on chunk residency.
+     * The entry is refreshed on the next chunk load and removed when the block
+     * is broken while loaded. This cache is in-memory; a persistent world index
+     * is still required for terminals in chunks never loaded this server session.
+     */
     public static void onChunkUnload(ServerWorld world, WorldChunk chunk) {
-        String dimension = mtrDimension(world);
-        Map<Long, Map<BlockPos, TransponderVolume>> chunks = LOADED.get(dimension);
-        if (chunks == null) return;
-        chunks.remove(chunk.getPos().toLong());
-        if (chunks.isEmpty()) LOADED.remove(dimension);
-        recomputeMaximums(dimension);
+        // Deliberately retain cached transponder volumes across chunk unloads.
     }
     public static void refresh(ServerWorld world, TransponderBlockEntity entity) {
         if (world == null || entity == null || entity.isRemoved()) return;
