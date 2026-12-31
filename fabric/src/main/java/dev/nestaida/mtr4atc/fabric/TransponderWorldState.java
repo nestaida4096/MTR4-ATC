@@ -21,7 +21,8 @@ import java.util.Map;
 /** Per-dimension durable index; unlike chunk block entities it is available to TSC while chunks are unloaded. */
 public final class TransponderWorldState extends PersistentState {
     private static final String KEY = "mtr4_atc_transponders";
-    public record Entry(long pos, TransponderVolume volume) { }\n    private final Map<Long, TransponderVolume> entries = new HashMap<>();
+    public record Entry(long pos, TransponderVolume volume) { }
+    private final Map<Long, TransponderVolume> entries = new HashMap<>();
 
     public static TransponderWorldState get(ServerWorld world) {
         return world.getPersistentStateManager().getOrCreate(
@@ -47,7 +48,13 @@ public final class TransponderWorldState extends PersistentState {
         markDirty();
     }
 
-    public synchronized void replaceChunk(net.minecraft.util.math.ChunkPos chunk, List<Entry> replacements) {\n        entries.entrySet().removeIf(entry -> new net.minecraft.util.math.ChunkPos(net.minecraft.util.math.BlockPos.fromLong(entry.getKey())).equals(chunk));\n        for (Entry entry : replacements) entries.put(entry.pos(), entry.volume());\n        markDirty();\n    }\n\n    public synchronized void remove(long pos) {
+    public synchronized void replaceChunk(net.minecraft.util.math.ChunkPos chunk, List<Entry> replacements) {
+        entries.entrySet().removeIf(entry -> new net.minecraft.util.math.ChunkPos(net.minecraft.util.math.BlockPos.fromLong(entry.getKey())).equals(chunk));
+        for (Entry entry : replacements) entries.put(entry.pos(), entry.volume());
+        markDirty();
+    }
+
+    public synchronized void remove(long pos) {
         if (entries.remove(pos) != null) markDirty();
     }
 
