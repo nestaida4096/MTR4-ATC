@@ -26,7 +26,7 @@ public final class TransponderWorldState extends PersistentState {
 
     public static TransponderWorldState get(ServerWorld world) {
         return world.getPersistentStateManager().getOrCreate(
-                TransponderWorldState::new, TransponderWorldState::fromNbt, KEY);
+                TransponderWorldState::fromNbt, TransponderWorldState::new, KEY);
     }
 
     private static TransponderWorldState fromNbt(NbtCompound nbt) {
