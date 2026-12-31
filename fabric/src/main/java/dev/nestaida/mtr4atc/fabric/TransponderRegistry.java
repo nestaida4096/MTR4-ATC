@@ -36,11 +36,6 @@ public final class TransponderRegistry {
         long chunkKey = chunk.getPos().toLong();
         // Reconcile this chunk against its authoritative block entities, removing stale
         // entries for blocks broken while the chunk was unavailable.
-        for (TransponderVolume old : state.volumes()) {
-            BlockPos oldPos = BlockPos.fromLong(parsePosition(old.transponderId(), state, chunkKey));
-            // Position is stored as the index key; chunk reconciliation is performed below
-            // by the dedicated chunk method to avoid deriving coordinates from a transponder ID.
-        }
         state.replaceChunk(chunk.getPos(), chunk.getBlockEntities().values().stream()
                 .filter(TransponderBlockEntity.class::isInstance)
                 .map(TransponderBlockEntity.class::cast)
