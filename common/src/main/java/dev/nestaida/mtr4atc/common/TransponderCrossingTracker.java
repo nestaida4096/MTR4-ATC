@@ -24,6 +24,7 @@ public final class TransponderCrossingTracker {
         Set<String> inside = insideByVehicle.computeIfAbsent(vehicleKey, ignored -> new HashSet<>());
         Set<String> known = knownVolumesByVehicle.computeIfAbsent(vehicleKey, ignored -> new HashSet<>());
         Set<String> present = new HashSet<>();
+        List<TransponderCrossing> events = new ArrayList<>();
         if (previous == null) {
             for (TransponderVolume volume : volumes) {
                 if (!snapshot.dimension().equals(volume.dimension())) continue;
@@ -33,9 +34,8 @@ public final class TransponderCrossingTracker {
                     if (volume.continuousSignal()) events.add(event(snapshot, volume, 0, 0, 0));
                 }
             }
-            return List.of();
+            return List.copyOf(events);
         }
-        List<TransponderCrossing> events = new ArrayList<>();
         for (TransponderVolume volume : volumes) {
             if (!snapshot.dimension().equals(volume.dimension())) continue;
             String id = volume.transponderId();
