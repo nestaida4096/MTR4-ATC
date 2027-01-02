@@ -36,6 +36,7 @@ public final class TransponderBlockEntity extends BlockEntity {
         if (mode == TransponderMode.DYNAMIC_BLOCKS && dynamicBlockProfile != null) return dynamicBlockProfile.unknownValue();
         return signalValue;
     }
+    public boolean isRailCircuit() { return getCachedState().isOf(Mtr4AtcFabric.RAIL_CIRCUIT); }
     public String getTransponderId() { return transponderId; }
     public TransponderMode getMode() { return mode; }
     public DynamicSignalProfile getDynamicProfile() { return dynamicProfile; }
