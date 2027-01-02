@@ -99,9 +99,17 @@ public final class TransponderRegistry {
 
     private static TransponderVolume volume(String dimension, TransponderBlockEntity entity) {
         double x = entity.getAnchorX(), y = entity.getAnchorY(), z = entity.getAnchorZ();
+        boolean continuous = entity.isRailCircuit();
+        BlockPos pos = entity.getPos();
+        double minX = continuous ? pos.getX() : x - 0.22;
+        double minY = continuous ? pos.getY() + 1.0 : y - 0.45;
+        double minZ = continuous ? pos.getZ() : z - 0.22;
+        double maxX = continuous ? pos.getX() + 1.0 : x + 0.22;
+        double maxY = continuous ? pos.getY() + 2.0 : y + 0.95;
+        double maxZ = continuous ? pos.getZ() + 1.0 : z + 0.22;
         return new TransponderVolume(dimension, entity.getTransponderId(),
-                x - 0.22, y - 0.45, z - 0.22, x + 0.22, y + 0.95, z + 0.22,
+                minX, minY, minZ, maxX, maxY, maxZ,
                 new dev.nestaida.mtr4atc.common.SignalValue(entity.getSignalValue()), 0, 0, 0, false,
-                entity.getMode(), entity.getDynamicProfile(), entity.getDynamicBlockProfile(), entity.isRailCircuit());
+                entity.getMode(), entity.getDynamicProfile(), entity.getDynamicBlockProfile(), continuous);
     }
 }
