@@ -8,19 +8,19 @@ public record TransponderVolume(
         double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
         SignalValue output, double directionX, double directionY, double directionZ,
         boolean directional, TransponderMode mode, DynamicSignalProfile dynamicProfile,
-        DynamicBlockSignalProfile dynamicBlockProfile
+        DynamicBlockSignalProfile dynamicBlockProfile, boolean continuousSignal
 ) {
     public TransponderVolume(String dimension, String transponderId,
             double minX, double minY, double minZ, double maxX, double maxY, double maxZ, SignalValue output) {
         this(dimension, transponderId, minX, minY, minZ, maxX, maxY, maxZ,
-                output, 0, 0, 0, false, TransponderMode.STATIC, null, null);
+                output, 0, 0, 0, false, TransponderMode.STATIC, null, null, false);
     }
 
     public TransponderVolume(String dimension, String transponderId,
             double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
             SignalValue output, double directionX, double directionY, double directionZ, boolean directional) {
         this(dimension, transponderId, minX, minY, minZ, maxX, maxY, maxZ,
-                output, directionX, directionY, directionZ, directional, TransponderMode.STATIC, null, null);
+                output, directionX, directionY, directionZ, directional, TransponderMode.STATIC, null, null, false);
     }
 
     public TransponderVolume(String dimension, String transponderId,
@@ -28,7 +28,17 @@ public record TransponderVolume(
             SignalValue output, double directionX, double directionY, double directionZ,
             boolean directional, TransponderMode mode, DynamicSignalProfile dynamicProfile) {
         this(dimension, transponderId, minX, minY, minZ, maxX, maxY, maxZ,
-                output, directionX, directionY, directionZ, directional, mode, dynamicProfile, null);
+                output, directionX, directionY, directionZ, directional, mode, dynamicProfile, null, false);
+    }
+
+    public TransponderVolume(String dimension, String transponderId,
+            double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+            SignalValue output, double directionX, double directionY, double directionZ,
+            boolean directional, TransponderMode mode, DynamicSignalProfile dynamicProfile,
+            DynamicBlockSignalProfile dynamicBlockProfile) {
+        this(dimension, transponderId, minX, minY, minZ, maxX, maxY, maxZ,
+                output, directionX, directionY, directionZ, directional, mode, dynamicProfile,
+                dynamicBlockProfile, false);
     }
 
     public TransponderVolume {
