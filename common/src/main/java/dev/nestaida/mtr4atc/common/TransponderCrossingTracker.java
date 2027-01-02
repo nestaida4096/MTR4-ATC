@@ -29,7 +29,8 @@ public final class TransponderCrossingTracker {
             for (TransponderVolume volume : volumes) {
                 if (!snapshot.dimension().equals(volume.dimension())) continue;
                 present.add(volume.transponderId()); known.add(volume.transponderId());
-                if (volume.contains(current)) {
+                boolean occupied = occupies(snapshot, volume, current);
+                if (occupied) {
                     inside.add(volume.transponderId());
                     if (volume.continuousSignal()) events.add(event(snapshot, volume, 0, 0, 0));
                 }
@@ -41,7 +42,7 @@ public final class TransponderCrossingTracker {
             String id = volume.transponderId();
             present.add(id);
             boolean newlyObserved = known.add(id);
-            boolean isInside = volume.contains(current);
+            boolean isInside = occupies(snapshot, volume, current);
             if (newlyObserved) {
                 if (isInside) inside.add(id); else inside.remove(id);
                 continue;
@@ -57,6 +58,11 @@ public final class TransponderCrossingTracker {
         }
         known.retainAll(present); inside.retainAll(present);
         return List.copyOf(events);
+    }
+
+    private static boolean occupies(VehicleSnapshot snapshot, TransponderVolume volume, Vec3 head) {
+        if (volume.contains(head)) return true;
+        return volume.continuousSignal() && snapshot.footprintPoints().stream().anyMatch(volume::contains);
     }
 
     private static TransponderCrossing event(VehicleSnapshot snapshot, TransponderVolume volume,
