@@ -61,7 +61,7 @@ public final class Mtr4AtcClient implements ClientModInitializer {
             // The rail lies above the terminal, beyond the block-hit ray endpoint.
             if (world.getBlockEntity(hit.getBlockPos()) instanceof TransponderBlockEntity terminal) {
                 Vec3d anchor = new Vec3d(terminal.getAnchorX(), terminal.getAnchorY(), terminal.getAnchorZ());
-                MinecraftClient.getInstance().setScreen(new TransponderConfigScreen(hit.getBlockPos(), anchor));
+                MinecraftClient.getInstance().setScreen(new TransponderConfigScreen(hit.getBlockPos(), anchor, terminal.isRailCircuit()));
                 return ActionResult.SUCCESS;
             }
             double visibleRange = player.getCameraPosVec(1.0F).distanceTo(hit.getPos());
@@ -88,7 +88,7 @@ public final class Mtr4AtcClient implements ClientModInitializer {
         if (anchor == null) return false;
         BlockPos terminalPos = BlockPos.ofFloored(anchor.x, anchor.y - 1.0, anchor.z);
         if (!(world.getBlockEntity(terminalPos) instanceof TransponderBlockEntity)) return false;
-        MinecraftClient.getInstance().setScreen(new TransponderConfigScreen(terminalPos, anchor));
+        MinecraftClient.getInstance().setScreen(new TransponderConfigScreen(terminalPos, anchor, ((TransponderBlockEntity) world.getBlockEntity(terminalPos)).isRailCircuit()));
         return true;
     }
 
