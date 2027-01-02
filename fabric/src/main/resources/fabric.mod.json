@@ -3,7 +3,7 @@
   "id": "mtr4_atc",
   "version": "${version}",
   "name": "MTR4 ATC",
-  "description": "Manual static and dynamic transponder terminals integrated with MTR-native signal blocks, plus a read-only client signal API.",
+  "description": "Ground transponders and continuously transmitting rail circuits using a shared signal format, plus a read-only client signal API.",
   "authors": ["nestaida4096"],
   "contact": {
     "sources": "https://github.com/nestaida4096/MTR4-ATC"
