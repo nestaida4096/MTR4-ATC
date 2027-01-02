@@ -24,13 +24,18 @@ public final class Mtr4AtcFabric implements ModInitializer {
     public static final Block TRANSPONDER = Registry.register(
             Registries.BLOCK, id("transponder"),
             new TransponderBlock(AbstractBlock.Settings.create().strength(2.0f).requiresTool()));
+    public static final Block RAIL_CIRCUIT = Registry.register(
+            Registries.BLOCK, id("rail_circuit"),
+            new RailCircuitBlock(AbstractBlock.Settings.create().strength(2.0f).requiresTool()));
+    public static final Item RAIL_CIRCUIT_ITEM = Registry.register(
+            Registries.ITEM, id("rail_circuit"), new TransponderBlockItem(RAIL_CIRCUIT, new Item.Settings()));
     public static final Item TRANSPONDER_ITEM = Registry.register(
             Registries.ITEM, id("transponder"), new TransponderBlockItem(TRANSPONDER, new Item.Settings()));
     public static final Item TRANSPONDER_BRUSH = Registry.register(
             Registries.ITEM, id("transponder_brush"), new TransponderBrushItem(new Item.Settings().maxCount(1)));
     public static final BlockEntityType<TransponderBlockEntity> TRANSPONDER_ENTITY =
             Registry.register(Registries.BLOCK_ENTITY_TYPE, id("transponder"),
-                    BlockEntityType.Builder.create(TransponderBlockEntity::new, TRANSPONDER).build(null));
+                    BlockEntityType.Builder.create(TransponderBlockEntity::new, TRANSPONDER, RAIL_CIRCUIT).build(null));
 
     @Override
     public void onInitialize() {
@@ -54,7 +59,7 @@ public final class Mtr4AtcFabric implements ModInitializer {
             VehicleSignalStateNetworking.clear();
             ScriptPackTransferNetworking.clear();
         });
-        LOGGER.info("MTR4-ATC initialized: manual transponder terminal runtime; MTR owns block and route authority");
+        LOGGER.info("MTR4-ATC initialized: ground transponders and continuously transmitting rail circuits; MTR owns route authority");
     }
 
     public static Identifier id(String path) { return new Identifier(MOD_ID, path); }
