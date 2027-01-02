@@ -78,7 +78,7 @@ public final class TransponderWorldState extends PersistentState {
         n.putString("Dimension", v.dimension()); n.putString("Id", v.transponderId());
         n.putDouble("MinX", v.minX()); n.putDouble("MinY", v.minY()); n.putDouble("MinZ", v.minZ());
         n.putDouble("MaxX", v.maxX()); n.putDouble("MaxY", v.maxY()); n.putDouble("MaxZ", v.maxZ());
-        n.putInt("Output", v.output().value()); n.putString("Mode", v.mode().name());
+        n.putInt("Output", v.output().value()); n.putString("Mode", v.mode().name()); n.putBoolean("ContinuousSignal", v.continuousSignal());
         if (v.mode() == TransponderMode.DYNAMIC) {
             n.putInt("Clear", v.dynamicProfile().clearValue()); n.putInt("Unknown", v.dynamicProfile().unknownValue());
             NbtList bands = new NbtList();
@@ -114,6 +114,6 @@ public final class TransponderWorldState extends PersistentState {
         return new TransponderVolume(n.getString("Dimension"), n.getString("Id"),
                 n.getDouble("MinX"), n.getDouble("MinY"), n.getDouble("MinZ"),
                 n.getDouble("MaxX"), n.getDouble("MaxY"), n.getDouble("MaxZ"),
-                new SignalValue(n.getInt("Output")), 0, 0, 0, false, mode, distance, blocks);
+                new SignalValue(n.getInt("Output")), 0, 0, 0, false, mode, distance, blocks, n.getBoolean("ContinuousSignal"));
     }
 }
