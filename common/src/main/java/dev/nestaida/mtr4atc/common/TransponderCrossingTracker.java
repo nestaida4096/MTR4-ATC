@@ -44,7 +44,13 @@ public final class TransponderCrossingTracker {
             boolean newlyObserved = known.add(id);
             boolean isInside = occupies(snapshot, volume, current);
             if (newlyObserved) {
-                if (isInside) inside.add(id); else inside.remove(id);
+                if (isInside) {
+                    inside.add(id);
+                    if (volume.continuousSignal()) events.add(event(snapshot, volume,
+                            current.x() - previous.x(), current.y() - previous.y(), current.z() - previous.z()));
+                } else {
+                    inside.remove(id);
+                }
                 continue;
             }
             boolean wasInside = inside.contains(id);
