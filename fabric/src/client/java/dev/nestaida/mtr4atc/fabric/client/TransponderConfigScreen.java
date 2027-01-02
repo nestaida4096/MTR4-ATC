@@ -15,15 +15,17 @@ import net.minecraft.util.math.Vec3d;
 public final class TransponderConfigScreen extends Screen {
     private final BlockPos terminalPos;
     private final Vec3d anchor;
+    private final boolean railCircuit;
     private String mode = "static";
     private TextFieldWidget settings;
     private String status = "保存済み設定を読み込み中...";
     private boolean saving;
 
-    public TransponderConfigScreen(BlockPos terminalPos, Vec3d anchor) {
-        super(Text.literal("地上子設定"));
+    public TransponderConfigScreen(BlockPos terminalPos, Vec3d anchor, boolean railCircuit) {
+        super(Text.literal(railCircuit ? "軌道回路設定" : "地上子設定"));
         this.terminalPos = terminalPos.toImmutable();
         this.anchor = anchor;
+        this.railCircuit = railCircuit;
     }
 
     public void setSaveResult(boolean success, String message) {
