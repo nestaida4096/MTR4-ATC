@@ -28,7 +28,10 @@ public final class TransponderCrossingTracker {
             for (TransponderVolume volume : volumes) {
                 if (!snapshot.dimension().equals(volume.dimension())) continue;
                 present.add(volume.transponderId()); known.add(volume.transponderId());
-                if (volume.contains(current)) inside.add(volume.transponderId());
+                if (volume.contains(current)) {
+                    inside.add(volume.transponderId());
+                    if (volume.continuousSignal()) events.add(event(snapshot, volume, 0, 0, 0));
+                }
             }
             return List.of();
         }
@@ -44,20 +47,27 @@ public final class TransponderCrossingTracker {
                 continue;
             }
             boolean wasInside = inside.contains(id);
-            if (!wasInside && volume.intersects(previous, current)
-                    && volume.acceptsDirection(current.x() - previous.x(), current.y() - previous.y(), current.z() - previous.z())) {
-                int value = switch (volume.mode()) {
-                    case STATIC -> volume.output().value();
-                    case DYNAMIC -> volume.dynamicProfile().select(snapshot.nearestObstacleDistanceMeters());
-                    case DYNAMIC_BLOCKS -> volume.dynamicBlockProfile().select(snapshot.nearestOccupiedBlockCount());
-                };
-                events.add(new TransponderCrossing(snapshot.dimension(), snapshot.consistId(), id,
-                        new SignalValue(value), current.x() - previous.x(), current.y() - previous.y(), current.z() - previous.z()));
+            boolean crossed = !wasInside && volume.intersects(previous, current)
+                    && volume.acceptsDirection(current.x() - previous.x(), current.y() - previous.y(), current.z() - previous.z());
+            if (crossed || (volume.continuousSignal() && isInside)) {
+                events.add(event(snapshot, volume, current.x() - previous.x(),
+                        current.y() - previous.y(), current.z() - previous.z()));
             }
             if (isInside) inside.add(id); else inside.remove(id);
         }
         known.retainAll(present); inside.retainAll(present);
         return List.copyOf(events);
+    }
+
+    private static TransponderCrossing event(VehicleSnapshot snapshot, TransponderVolume volume,
+            double dx, double dy, double dz) {
+        int value = switch (volume.mode()) {
+            case STATIC -> volume.output().value();
+            case DYNAMIC -> volume.dynamicProfile().select(snapshot.nearestObstacleDistanceMeters());
+            case DYNAMIC_BLOCKS -> volume.dynamicBlockProfile().select(snapshot.nearestOccupiedBlockCount());
+        };
+        return new TransponderCrossing(snapshot.dimension(), snapshot.consistId(), volume.transponderId(),
+                new SignalValue(value), dx, dy, dz);
     }
 
     public void forgetVehicle(String dimension, long consistId) {
