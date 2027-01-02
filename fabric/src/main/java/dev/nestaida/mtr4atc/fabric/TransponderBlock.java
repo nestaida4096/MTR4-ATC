@@ -13,7 +13,7 @@ import net.minecraft.world.BlockView;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
-public final class TransponderBlock extends Block implements BlockEntityProvider {
+public class TransponderBlock extends Block implements BlockEntityProvider {
     public TransponderBlock(Settings settings) { super(settings); }
 
     @Override
