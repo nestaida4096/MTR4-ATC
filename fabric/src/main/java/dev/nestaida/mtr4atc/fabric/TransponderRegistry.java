@@ -102,6 +102,6 @@ public final class TransponderRegistry {
         return new TransponderVolume(dimension, entity.getTransponderId(),
                 x - 0.22, y - 0.45, z - 0.22, x + 0.22, y + 0.95, z + 0.22,
                 new dev.nestaida.mtr4atc.common.SignalValue(entity.getSignalValue()), 0, 0, 0, false,
-                entity.getMode(), entity.getDynamicProfile(), entity.getDynamicBlockProfile());
+                entity.getMode(), entity.getDynamicProfile(), entity.getDynamicBlockProfile(), entity.isRailCircuit());
     }
 }
