@@ -1,0 +1,7 @@
+{
+  "block.mtr4_atc.transponder": "地上子",
+  "item.mtr4_atc.transponder": "地上子",
+  "block.mtr4_atc.rail_circuit": "軌道回路",
+  "item.mtr4_atc.rail_circuit": "軌道回路",
+  "item.mtr4_atc.transponder_brush": "信号設定ブラシ"
+}
