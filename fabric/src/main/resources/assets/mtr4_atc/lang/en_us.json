@@ -1,0 +1,7 @@
+{
+  "block.mtr4_atc.transponder": "Ground Transponder",
+  "item.mtr4_atc.transponder": "Ground Transponder",
+  "block.mtr4_atc.rail_circuit": "Track Circuit",
+  "item.mtr4_atc.rail_circuit": "Track Circuit",
+  "item.mtr4_atc.transponder_brush": "Signal Configuration Brush"
+}
