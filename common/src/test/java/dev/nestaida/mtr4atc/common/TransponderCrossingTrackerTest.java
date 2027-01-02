@@ -165,6 +165,28 @@ class TransponderCrossingTrackerTest {
         assertEquals(-1, events.get(0).output().value());
     }
 
+
+    @Test
+    void railCircuitPublishesContinuouslyWhileVehicleFootprintOccupiesIt() {
+        var tracker = new TransponderCrossingTracker();
+        var circuit = new TransponderVolume("minecraft/overworld", "circuit-A",
+                10, 0, 0, 11, 2, 2, new SignalValue(42), 0, 0, 0,
+                false, TransponderMode.STATIC, null, null, true);
+        var first = new VehicleSnapshot("minecraft/overworld", 99, true, false, true,
+                8, 1, 1, List.of("mtr:shared-car"), 1,
+                List.of(new Vec3(10.5, 1, 1)), Double.NaN, -1);
+        var second = new VehicleSnapshot("minecraft/overworld", 99, true, false, true,
+                8.5, 1, 1, List.of("mtr:shared-car"), 2,
+                List.of(new Vec3(10.5, 1, 1)), Double.NaN, -1);
+        var third = new VehicleSnapshot("minecraft/overworld", 99, true, false, true,
+                11.5, 1, 1, List.of("mtr:shared-car"), 3,
+                List.of(new Vec3(11.5, 1, 1)), Double.NaN, -1);
+
+        assertEquals(42, tracker.update(first, List.of(circuit)).get(0).output().value());
+        assertEquals(42, tracker.update(second, List.of(circuit)).get(0).output().value());
+        assertTrue(tracker.update(third, List.of(circuit)).isEmpty());
+    }
+
     @Test
     void rejectsInvalidVolumeBounds() {
         assertThrows(IllegalArgumentException.class, () -> new TransponderVolume(
